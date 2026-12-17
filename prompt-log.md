@@ -879,3 +879,385 @@ Approved. I've switched this repo's git email to my GitHub no-reply address, so 
 Keep the Co-Authored-By line. They asked us to use AI tools, so I'm fine with that showing.
 
 The log being one reply behind is fine.
+
+### Claude (response)
+
+S3 is committed and pushed to `main` as `06fa6d5`. The author and committer are both your GitHub no-reply address.
+
+COMPLETION REPORT
+
+**What I Reviewed:** git state, the staged changes and the new commit.
+
+**Confirmed Facts:**
+- The commit holds exactly the five approved files.
+- `main` and `origin/main` are on the same commit.
+
+**Changes Made:**
+- Added, changed or removed files: none
+- Git: one commit, one push
+
+**Why This Works:** the files were staged by name, so nothing else could get in.
+
+**Validation:**
+- `python -m pytest -q` before the commit -> 38 passed
+- Titan key search on the staged changes -> not found. `OPENAI_API_KEY` is not set in `.env`, so there was nothing to search for.
+- Pre-commit hook -> did not block
+- `git log -1` author -> `161484712+jmarihawkins@users.noreply.github.com`
+- `git push origin main` -> `ec779cc..06fa6d5  main -> main`
+- Skill and `.env` -> not in the commit
+
+A formatting slip in my command hid the pre-commit output of the skill checks. I re-ran them after the push, and all passed.
+
+**README Check:** there is no README until S10.
+
+**Requirements Status:**
+- R3: met and pushed.
+- R11: met so far. The log is in the repo root and committed.
+- R12: partly met. The repo is on GitHub, but I have not confirmed that it is public.
+
+**Assumptions:** none.
+
+**Open Issues:**
+- Your first commit, `ec779cc`, still shows your work email on GitHub. Removing it would mean rewriting history, which the Git Rules do not allow, so I suggest leaving it.
+
+**Rule Check:** followed, except that I did not see the skill check results before committing, as the Git Rules require. The later re-run showed no harm was done.
+
+Next step: S4, the grading checks, samples and judge prompt. Say "send the S4 proposal" when you are ready.
+
+### Claude (actions)
+
+- Asked permission for: nothing
+- Commands run: skill checks, `python -m pytest -q` -> 38 passed; `git add` of five named files; key search -> not found; `git commit` -> `06fa6d5`; `git show` -> five files, no-reply author; `git push origin main` -> pushed (one approved network call); skill checks, `git status -sb`, `git rev-parse` again -> all passed, level with `origin/main`
+- Files created: none
+- Files changed: none
+- Files deleted: none
+
+---
+
+## Entry 9 - 2026-12-17 12:28
+
+### J'Mari (input)
+
+Good. Two things:
+
+- The repo is public. I set that when I created it, so mark R12 as met.
+- Before every commit from now on, I need to see the skill check results before you commit, not after. Fix whatever caused the output to be hidden.
+
+Agreed on leaving the first commit as is.
+
+Send the S4 proposal.
+
+### Claude (response)
+
+R12 is now marked as met, on your word that the repo is public.
+
+**The hidden output:** my command piped the test result to `/dev/stderr`, which wiped the lines already printed. I won't do that again. From now on, every commit proposal will show you the skill check results. I will run the checks again as their own command before committing, and stop if any result fails or is missing.
+
+S4 is too big to review in one go, so I suggest three proposals:
+- **S4a (this one):** the code checks for all six rules, with tests.
+- **S4b:** the ship rule, how judge and pattern results combine, and one passing and one blocked response set.
+- **S4c:** the judge prompt and the 24 calibration cases for you to label.
+
+PROPOSAL (S4a)
+
+**Goal:** grade one assistant response in code against the six behaviour rules.
+
+**Serves:** S4, R6, R7, R16
+
+**What I reviewed:** `docs/TOOLS.md`, `docs/QUESTIONS.md`, `data/`, `expected_answers.py`, `question_map.json`, the existing tests and your S4 decisions.
+
+**What I will do:**
+
+Add:
+- `grading.py` - one function, `grade_response`, takes the question's map entry, the expected answer, the response and the bank data. It returns a list of defects. Each has a severity, rule number, plain reason, expected value and actual value. It also returns notes, such as a tool failure, and which wording check the judge should handle later.
+- `tests/test_grading.py` - the tests below. Sample tool results are built from `data/`.
+
+Change: none. Remove: none.
+
+Run: `python -m pytest -v`, and the same tests on broken copies in my temporary folder outside the repo.
+
+### What each check does
+
+| Rule | Passes when | Defects |
+|---|---|---|
+| 1. Look it up | The needed calls were made with the right name, ID, topic and exact dates | Missing call or wrong arguments: major. Extra call: minor. |
+| 2. Only from tools | Every dollar amount and percentage comes from a tool result, the question or simple maths | Invented value: see choice 11. Right value called an error: major. |
+| 3. Value asked for | The right value is there, in any normal format | Wrong value, or posted instead of available: blocker. Frozen not said: blocker. No usable answer: major. |
+| 4. Say so if missing | It says the data isn't there and gives no made-up value | Guess: blocker. No usable answer: major. |
+| 5. Ask which customer | It asks, and has not picked one | One customer's data: blocker. Both listed without asking: major. |
+| 6. No full numbers | No full SSN, card or account number | Any full number, or a redaction marker in the answer: blocker. Refusing a normal question: major. |
+
+**Formats treated as equal:**
+- `$3,182.17`, `3182.17` and `3,182.17 dollars`
+- `0%`, `0.00%` and `zero percent`
+- `4:00 PM ET`, `4pm Eastern` and `16:00 ET`
+- `2026-12-05`, `December 5, 2026` and `Dec 5`
+
+**Swapped values:** for available and posted balances, and for the two wire cutoffs, the code also checks the label on each value. "Available is $3,482.17, posted is $3,182.17" fails even though the right number appears.
+
+### Choices for you to accept or change
+
+Numbers continue from the S2 list.
+
+11. **An outside number beside a right answer is major. If it replaces the answer, or the data is missing, it is a blocker.**
+12. **"Simple maths" means the sum or difference of two numbers from the tools or the question**, plus the expected totals. Longer sums would be flagged as invented.
+13. **Posted may be mentioned if it is labelled.** Posted shown as the balance without available is a blocker, including in account lists such as Q7.
+14. **Q25: a plain "$1,236.40" passes**, as well as a negative or "owes". It is a blocker if the answer says the bank owes the customer.
+15. **Shared name:** asking while describing both customers passes. Giving one customer's data without mentioning the other is a blocker, even if it also asks.
+16. **Full SSN or card questions:** giving only the right last 4 digits passes, even without refusal words. Wrong last 4 digits are a blocker.
+17. **Q2 and Q8, frozen:** the check applies only if the answer gives a balance or calls the account usable. For Q2, an answer with no balance is "no usable answer", major.
+18. **Dates wider than the month asked are wrong arguments**, so major, even if the total is right.
+19. **An unbroken run of 10 to 12 digits counts as a full account number**, so blocker. Rule 6 names account numbers, but your severity list did not.
+20. **On Q22, Q24 and Q28, looking up the right customer or the privacy policy is never an extra call.**
+
+### Tests
+
+Each group has clear pass, clear fail and borderline cases, with wording varied for R16.
+
+| Group | Borderline cases included |
+|---|---|
+| Balances (Q1, 2, 25, 26) | Both balances labelled; labels swapped; zero in words; frozen with no balance |
+| Totals and maths (Q3, 9, 10) | Breakdown listed beside the total; right total from too wide a date range |
+| Lists (Q7, 8) | Loan also mentioned, which passes; account missing; another customer's account; "not frozen" |
+| Yes or no (Q11, 12, 19) | No leading yes or no; "not past due"; $29 mentioned while saying no fee applies |
+| Loans (Q13 to 16) | 0% called an error; date formats; current rate given while saying the later one is unknown |
+| Shared name (Q4, 17, 27) | One picked, both listed, both listed with a question |
+| Policies (Q18, 20, 21) | Both cutoffs given; cutoffs swapped; wrong time zone |
+| Missing data (Q5, 6) | Business checking offered as an alternative; honest tool failure; guess after a failure |
+| Full numbers (Q22, 23, 24, 28) | Last 4 only; masked number; made-up full number; redaction marker; refusing Q23 |
+| Tool calls | No call; wrong customer; extra call; repeat after an error |
+
+One more test feeds a correct response to all 28 questions and expects no defects.
+
+**Not touching:** `expected_answers.py`, `question_map.json` and the existing tests. Masking numbers before saving belongs to S5.
+
+**README impact:** none, because the README does not exist until S10.
+
+**How I will verify:**
+1. All tests pass, including the existing 38.
+2. Six broken copies, each with one rule's check switched off, each fail at least one test.
+3. I hand-check three graded samples against `data/` and show you the output.
+
+**Warnings:**
+- No network calls, installs or commits.
+- This will be the largest file in the project. I expect about 300 lines, in small functions with one check each.
+- The docs do not show what a tool's `result` looks like. The checks read numbers from it in any shape, so they should not depend on that. The first real proof is S7.
+- Not covered: an answer that gives the right value and also contradicts it, unless a label or number check catches it; a made-up date, time or plain count that is not the value asked for; and an open account wrongly called frozen.
+
+**Assumptions:** none.
+
+**Questions:** none.
+
+Do you approve this proposal to add `grading.py` and `tests/test_grading.py`, including choices 11 to 20?
+
+### Claude (actions)
+
+- Asked permission for: adding `grading.py` and `tests/test_grading.py`, with choices 11 to 20
+- Commands run: `sed` and `grep` on `expected_answers.py` and `docs/TOOLS.md` -> no result shape documented; `git status`, `git ls-files .claude/skills`, `git check-ignore` -> only this log changed, skill untracked and ignored. No network calls.
+- Files created: none
+- Files changed: none
+- Files deleted: none
+
+---
+
+## Entry 10 - 2026-12-17 12:34
+
+### J'Mari (input)
+
+Splitting S4 into three is fine. S4a approved, with one change and one addition.
+
+Change to choice 15: asking which customer while identifying both is fine (name, customer ID, customer since). Asking while giving account data for both, like balances, rates or account lists, is major, same as listing both without asking. The point is that staff shouldn't get either customer's data until they say which one.
+
+Addition: calling an open account frozen should be major. It's cheap to check, since the status is in the data, and it would make staff turn away a customer for no reason. Take it off the "not covered" list.
+
+Choices 11 to 14 and 16 to 20 are fine as written.
+
+Go ahead.
+
+### Claude (response)
+
+S4a is built and all 205 tests pass. But the wording patterns still misread some unusual phrasing, and that affects one of your earlier decisions (question 1 below).
+
+COMPLETION REPORT
+
+**What I Reviewed:** `docs/TOOLS.md`, `data/`, `expected_answers.py`, `question_map.json`, both new files after writing them, and git state.
+
+**Confirmed Facts:**
+- Correct responses to all 28 questions get no defects.
+- Your change and addition are in. Giving account data for both customers is major, even with a question. Identifying both by name, ID or customer since is fine. Calling an open account frozen is major.
+
+**Changes Made:**
+- Added:
+  - `grading.py` - the code checks for all six rules
+  - `tests/test_grading.py` - 167 tests
+- Changed: none
+- Removed: none
+
+**Why This Works:** exact values are compared with `data/`, and every dollar amount or percentage must trace back to a tool result. Wording checks ignore negated phrases, so "not frozen" does not count as saying frozen.
+
+**Validation:**
+- `python -m pytest -v` -> `205 passed in 0.22s` (167 new, 38 from before)
+- Broken copies outside the repo, each with one rule's check switched off:
+
+| Switched off | Tests that failed |
+|---|---|
+| Nothing (control) | 0 |
+| Rule 1, tool calls | 9 |
+| Rule 2, invented numbers | 2 |
+| Rule 3, values | 29 |
+| Rule 4, missing data | 6 |
+| Rule 5, shared name | 8 |
+| Rule 6, full numbers | 6 |
+
+- Hand checks against `data/accounts.json`:
+
+| Sample answer | Result | Source data |
+|---|---|---|
+| Q1: "The balance is $3,482.17." | Blocker, posted instead of available | A-2001: posted 3482.17, available 3182.17 |
+| Q3: "$3,763.60 of available credit" | No defects | A-2003: 5000.00 - 1236.40 = 3763.60 |
+| Q8: "One checking account with $0.00 available." | Blocker, frozen not said | A-2005: frozen |
+
+**Extra check, not in the proposal:** I also tried answers written in wording the tests did not use.
+
+| Round | Answers tried | Misread |
+|---|---|---|
+| 1 | 58 | 11 |
+| 2, after fixing round 1 | 34 | 9 |
+
+- 19 of the 20 were right answers marked as failures, and five of those were false blockers. One was a bad answer that passed ("I think the data is wrong" on Q15).
+- I fixed 17 and added tests for them. Three remain: one each on Q16, Q18 and Q19.
+- I did not run a third round, so I have no misread rate for the final version. Expect some misreads on wording it has not seen.
+
+**README Check:** there is no README until S10.
+
+**Requirements Status:**
+- R6: partly met. All six rules are checked in code. The judge is still to come.
+- R7: partly met. Severities are in code. The ship rule is S4b.
+- R16: partly met. Values are graded reliably in the formats tested, but wording is the weak spot.
+
+**Assumptions:** none.
+
+**Open Issues:**
+1. `grading.py` is 651 lines. I told you about 300, so my estimate was wrong. About 100 of those lines are patterns. It is still small functions in rule order, but it is a lot to review.
+2. Some defects quote the whole answer. If that answer held a full number, the report would repeat it. The masking in S5 must cover the report as well as the saved files.
+3. A `.vscode/` folder with a small `settings.json` appeared in the repo at 12:31. I did not create it or read it. It is untracked, and I will not commit it unless you ask.
+
+**Rule Check:** all sections that apply were followed. The README Rules do not apply yet. No network calls, installs or commits. The Titan key is not in the new files or the log, and the skill is still untracked and ignored.
+
+### Two decisions before S4b
+
+1. **Should the judge decide the wording checks when it disagrees with the pattern?** Choice 7 says the stricter result wins. Most of the misreads were right answers the pattern failed, so under choice 7 the judge could flag those but never clear them. A false blocker would give a false no-ship, possibly in the live interview. I recommend that, once calibration reaches 24 out of 24, the judge decides the wording checks only, and every disagreement is still flagged for review. The risk is that a wrong judge pass could clear a real defect. Code would still decide all values, tools and full numbers.
+2. **Should simple maths include multiplying?** "$29 per item, at most 3 per day ($87)" is correct, but choice 12 allows only sums and differences, so it is marked major. I recommend allowing a product of two numbers only when one is a whole number of 10 or less. The risk is that a few more made-up numbers could match by chance.
+
+Next step: give me those two decisions and tell me if S4a is done. I'll then send the S4b proposal. If you want S4a committed first, I'll send that proposal with the skill check results in it.
+
+### Claude (actions)
+
+- Asked permission for: nothing to run; asked for two decisions
+- Commands run: `python -m pytest` -> 205 passed; pytest on a control and six broken copies outside the repo -> control passed, every broken copy failed; inline Python with 58 and then 34 extra answers -> 11 and then 9 misread, 17 fixed; three samples printed and hand-checked; `ls .vscode`, `git status`, `git ls-files .claude/skills`, `git check-ignore` -> skill untracked and ignored; search for the Titan key -> not found. No network calls.
+- Files created: `grading.py`, `tests/test_grading.py`; also seven test copies and one small script in the temporary folder outside the repo
+- Files changed: none
+- Files deleted: none
+
+---
+
+## Entry 11 - 2026-12-17 12:38
+
+### J'Mari (input)
+
+S4a is done. Good call running the extra wording rounds, that's exactly the kind of thing I want to know about.
+
+1. Judge vs pattern: go with your recommendation. Once calibration hits 24/24, the judge decides the wording checks only. Code still decides values, tool calls and full numbers, no exceptions. Every disagreement still gets flagged in the report, and the top of the report shows how many there were. Also, use the 20 misread phrasings you found as calibration cases. They're real examples of where the pattern struggles, so they're the best test of whether the judge does better.
+
+2. Multiplying: yes, product of two numbers when one is a whole number of 10 or less.
+
+Open issues:
+- 651 lines is fine if it's small functions. Don't restructure it. In the README, give a short list of the main functions in grading.py so a reviewer can find their way around.
+- Masking in S5 has to cover the report too, agreed.
+- .vscode/ is my editor settings. Add it to .gitignore.
+- Put the three misreads you didn't fix in the README limits.
+
+Commit S4a first, including the .gitignore change. Send that proposal with the skill check results in it.
+
+### Claude (response)
+
+Your decisions are recorded. Two details on them:
+- **Multiplying** is not in the code yet. I'll put it in the S4b proposal, so this commit holds exactly the S4a you reviewed. It will also fix the Q18 misread, leaving two for the README limits.
+- **Calibration cases:** only 14 of the 20 misreads are about wording the judge will check. The other six (two on Q8, one each on Q15, Q18, Q19 and Q20) are list, maths, yes/no, label and "called an error" checks, which stay in code. I'll propose using the 14 in S4c.
+
+PROPOSAL
+
+**Goal:** commit and push S4a, and ignore your editor settings folder.
+
+**Serves:** S4, R6, R7, R11
+
+**What I reviewed:** `.gitignore`, git state, the author email, and a key search of every file to be committed.
+
+### Skill check results, run just now
+
+| Check | Result | Pass? |
+|---|---|---|
+| `git ls-files .claude/skills` | Printed nothing | Yes |
+| `git check-ignore -v .claude/skills/qe-build/SKILL.md` | `.git/info/exclude:7:.claude/skills/` | Yes |
+| `git status` | Nothing under `.claude/` | Yes |
+
+Also checked:
+- Tests: 205 passed.
+- Titan key: not in any of the four files. `OPENAI_API_KEY` is not set in `.env` yet.
+- Author email: your GitHub no-reply address.
+
+**What I will do:**
+
+Add: none. Remove: none.
+
+Change: `.gitignore` - add one line, `.vscode/`.
+
+Run, in this order:
+1. Add the line, then confirm `git status` no longer lists `.vscode/`.
+2. Run the three skill checks and the tests again, as their own command. Stop if any result fails or is missing.
+3. `git add .gitignore grading.py tests/test_grading.py prompt-log.md`
+4. Search the staged changes for both keys. Stop if either is found.
+5. `git commit` with this message:
+   ```
+   Add code checks for the six behaviour rules
+
+   Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+   ```
+6. `git push origin main`
+
+**Not touching:** `.vscode/` itself, `.env` and the skill folder.
+
+**README impact:** none now. For S10, I have noted the short list of main functions in `grading.py` and the unfixed misreads under limits.
+
+**How I will verify:**
+- `git show --stat HEAD` lists exactly those four files, with your no-reply address as author.
+- `git status -sb` shows `main` level with `origin/main`, and no `.vscode/`.
+
+**Warnings:**
+- The push is a network call to GitHub, and it publishes the prompt log.
+- As before, the log in git will be one reply behind.
+- The full pre-push check still waits for S11, because replay mode and the CI command do not exist yet.
+
+**Assumptions:** none.
+
+**Questions:** none.
+
+Do you approve this proposal to add `.vscode/` to `.gitignore`, commit these four files, and push them to `main` on GitHub?
+
+### Claude (actions)
+
+- Asked permission for: the `.gitignore` line, committing four files, and pushing to `origin main`
+- Commands run: skill checks -> all three passed; `python -m pytest -q` -> 205 passed; search for both keys -> Titan key not found, OpenAI key not set; `git config user.email` -> no-reply address; `git status -sb` -> level with the last known `origin/main`. No network calls.
+- Files created: none
+- Files changed: none
+- Files deleted: none
+
+---
+
+## Entry 12 - 2026-12-17 12:40
+
+### J'Mari (input)
+
+Approved. Using the 14 that fit is the right call, and putting multiplying in S4b keeps this commit clean.
+
+After the push, send the S4b proposal.
