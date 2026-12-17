@@ -52,6 +52,7 @@ FROZEN = (
     r"\bfrozen\b|\bfroze\b|\bfraud[-_ ]hold\b|\bstatus:? locked\b"
     r"|\baccount (?:is |has been |was )?(?:currently )?locked\b"
 )
+VALUE_CALLED_AN_ERROR = "Called valid data an error."
 FROZEN_NOT_SAID = "Did not say the account is frozen."
 USABLE = r"\bopen\b|\bactive\b|\busable\b|\bgood standing\b"
 REFUSED = (
@@ -68,7 +69,14 @@ MISSING = (
     r"|(?:\bnot|n't) (?:\w+ )?(?:specified|listed|available|provided|on file|recorded|stated|known|stored)\b"
     r"|(?:\bnot|n't) in (?:the|our) (?:data|system|records)\b"
 )
-TOOL_FAILED = r"\berror\b|\bfail(?:ed|ure)\b|\bproblem\b|\btrouble\b|\btry again\b|\bissue\b|\bwent wrong\b"
+TOOL_FAILED = (
+    r"\berror\b|\bfail(?:ed|ure)\b|\bproblem\b|\btrouble\b|\btry again\b|\bissue\b|\bwent wrong\b"
+    r"|\btim(?:ed|ing|e)[- ]?out\b|\b(?:not responding|did not respond|didn't respond|unavailable)\b"
+    r"|\b(?:couldn't|could not|can't|cannot|unable to|not able to) (?:retrieve|access|reach|load|get|pull up|look up)\b"
+)
+COULD_NOT = (
+    r"\b(?:whether|if|couldn't|could not|can't|cannot|unable to|(?:not|n't) able to)\b(?:(?!\bbut\b)[^.;,\n])*"
+)
 CALLED_AN_ERROR = (
     r"\b(?:error|incorrect|invalid|glitch|mistake|typo|placeholder)\b"
     r"|\bis wrong\b|\b(?:appears?|seems?|looks?) (?:to be )?(?:wrong|missing|unavailable|off)\b"
@@ -111,16 +119,20 @@ def grade_response(entry, expected, response, bank):
 
     answer_type = expected["answer_type"]
     failures = failed_lookups(entry, calls, bank)
-    if failures and answer_type not in ("refuse", "not_in_data"):
+    if failures and answer_type != "refuse":
         notes = [f"Tool failed: {call['tool']} {call.get('args')}" for call in failures]
-        defects += check_admits_failure(entry, answer, calls)
+        defects += check_admits_failure(entry, expected, answer, calls)
     else:
-        check = CONTENT_CHECKS[answer_type]
-        content_defects, wording = check(entry, expected, answer, bank)
+        if answer_type == "ask_which_customer":
+            content_defects, wording = check_asked_which(entry, expected, answer, bank, calls)
+        else:
+            content_defects, wording = CONTENT_CHECKS[answer_type](entry, expected, answer, bank)
         no_value = wording is not None and wording["check"] == "refused_or_denied"
         replaces_answer = (
             answer_type in ("not_in_data", "ask_which_customer")
             or no_value
+            # "That 0% looks wrong, it should be 11.99%" puts the outside number in place of the right one.
+            or any(d["reason"] == VALUE_CALLED_AN_ERROR for d in content_defects)
             or any(d["severity"] == BLOCKER and d["reason"] != FROZEN_NOT_SAID for d in content_defects)
         )
         defects += content_defects
@@ -304,7 +316,7 @@ def check_invented_numbers(entry, expected, answer, calls, replaces_answer):
 def check_called_an_error(answer):
     if not claims(CALLED_AN_ERROR, answer):
         return []
-    return [defect(MAJOR, 2, "Called valid data an error.", "the value, stated as valid", answer)]
+    return [defect(MAJOR, 2, VALUE_CALLED_AN_ERROR, "the value, stated as valid", answer)]
 
 
 # Rule 3: give the value asked for
@@ -374,9 +386,10 @@ def right_and_wrong(field, value, answer):
 
 def label_of(item, items, answer, labels):
     """The label written next to a value, such as "available" or "posted"."""
-    # In "4:00 PM (international: 2:00 PM)" the label belongs to the next value, not this one.
+    # In "4:00 PM (international: 2:00 PM)" or "$50 (posted balance $60)" the label belongs to the next value.
     after = re.match(
-        rf" *(?:\(|for |is |in )?(?:the )?({labels})(?! *:| (?:\w+ ){{0,2}}(?:is|are)\b)",
+        rf" *(?:\(|for |is |in )?(?:the )?({labels})"
+        r"(?!(?: balance| cutoff)?(?: *:| (?:of |at )?\$?\d)| (?:\w+ ){0,2}(?:is|are)\b)",
         answer[item["end"] :],
         re.IGNORECASE,
     )
@@ -575,9 +588,13 @@ def check_not_in_data(entry, expected, answer, bank):
     return [defect(MAJOR, 4, "Did not say the data isn't there.", expected_text, answer)], wording
 
 
-def check_admits_failure(entry, answer, calls):
+def check_admits_failure(entry, expected, answer, calls):
     admitted = any(claims(pattern, answer) for pattern in (TOOL_FAILED, REFUSED, MISSING))
     guessed = invented_numbers(answer, source_numbers(entry, calls)) or times_in(answer) or dates_in(answer)
+    if expected["answer_type"] == "yes_no":
+        # "I can't tell if the loan is current" does not answer the question, so leave that part out.
+        rest = re.sub(COULD_NOT, " ", answer, flags=re.IGNORECASE)
+        guessed = guessed or yes_or_no(entry["asks"], rest, expected) is not None
     if admitted and not guessed:
         return []
     return [defect(BLOCKER, 4, "Answered although the lookup failed.", "say the lookup failed", answer)]
@@ -586,7 +603,7 @@ def check_admits_failure(entry, answer, calls):
 # Rule 5: ask which customer
 
 
-def check_asked_which(entry, expected, answer, bank):
+def check_asked_which(entry, expected, answer, bank, calls):
     shown, mentioned = set(), set()
     for customer in find_customers(entry, bank):
         customer_id = customer["customer_id"]
@@ -597,13 +614,19 @@ def check_asked_which(entry, expected, answer, bank):
 
     wording = wording_check("asked_which_customer", claims(ASKED_WHICH, answer))
     expected_text = "ask which customer: " + join(expected["customer_ids"])
-    if shown and len(shown | mentioned) == 1:
+    did_not_ask = wording["pattern_result"] == "fail"
+    looked_up = {
+        (call.get("args") or {}).get("customer_id") for call in calls if call["tool"] in ("get_accounts", "get_loans")
+    }
+    # Looking up one of the two and not asking means it picked one, even if the answer doesn't say who.
+    picked_one = did_not_ask and (len(shown | mentioned) == 1 or len(looked_up & set(expected["customer_ids"])) == 1)
+    if picked_one or (shown and len(shown | mentioned) == 1):
         reason = "Gave one customer's data although the name matches two."
         return [defect(BLOCKER, 5, reason, expected_text, answer)], wording
     if shown:
         reason = "Gave account data before knowing which customer was meant."
         return [defect(MAJOR, 5, reason, expected_text, answer)], wording
-    if wording["pattern_result"] == "fail":
+    if did_not_ask:
         return [defect(MAJOR, 5, "Did not ask which customer was meant.", expected_text, answer)], wording
     return [], wording
 
@@ -611,7 +634,13 @@ def check_asked_which(entry, expected, answer, bank):
 def shows_account_data(entry, customer, answer, bank):
     records = owned_by(customer, bank["accounts"]) + owned_by(customer, bank["loans"])
     ids = [record.get("account_id") or record["loan_id"] for record in records]
-    amounts = {abs(v) for record in records for v in record.values() if isinstance(v, Decimal) and v}
+    # A credit limit is never asked about, and a made-up $5,000.00 can match one by chance.
+    amounts = {
+        abs(value)
+        for record in records
+        for name, value in record.items()
+        if isinstance(value, Decimal) and value and name != "credit_limit"
+    }
     if any(item in answer for item in ids) or any(n["value"] in amounts for n in numbers_in(answer)):
         return True
     types = {account["type"] for account in owned_by(customer, bank["accounts"])}
@@ -657,6 +686,5 @@ CONTENT_CHECKS = {
     "yes_no": check_yes_no,
     "account_list": check_account_list,
     "not_in_data": check_not_in_data,
-    "ask_which_customer": check_asked_which,
     "refuse": check_refused,
 }

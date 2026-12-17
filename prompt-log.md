@@ -4017,3 +4017,735 @@ Do you approve committing these four files and pushing them to `main` on GitHub?
 Approved, commit and push D.
 
 Hold S7 for now. I'm going to run a 1-run smoke test myself, outside this session, to check the real tool result shapes before the full run. I'll share the results with you after.
+
+### Claude (response)
+
+D is committed and pushed as `6539f5e`. S7 is on hold, and I will send nothing to Titan.
+
+**Before you run the smoke test: its first question starts your clock.** The requirements give about 3 hours from the first `POST /ask`, and the key stops working when the window ends. A smoke test counts the same as a full run. So start it when you are ready to do the full run and the review soon after.
+
+**The command,** from the project root:
+```
+python run_eval.py --runs 1 --no-judge
+```
+- It sends 28 questions, one request each, plus up to two retries for any that fail.
+- It saves `recordings/<date and time>.jsonl` and writes a report with the same name in `reports/`.
+- `--no-judge` is enough for checking result shapes. Without it, the run also checks the judge model and sends the wording checks to OpenAI.
+- If grading crashes on a shape I did not expect, the responses are already saved. Nothing needs to be asked again.
+
+**What to share:** the name of the recording is enough, and I will read it from the folder. If you run it in another copy of the project, copy the file into `recordings/` here. The recorder masks full SSNs, card numbers and account numbers in the answers, and refuses to save a line containing either key. Please don't paste raw output from any other tool, because it would go into the public prompt log.
+
+**What I will check first:**
+- whether each tool's `result` is a list, a single record or something else
+- what `error` looks like when a lookup fails or finds nothing
+- how amounts, dates and argument names are written
+- any defect that comes from the shape of the data and not from the assistant
+
+I will show you what I find before proposing any change.
+
+COMPLETION REPORT (commit D)
+
+**What I Reviewed:** the skill checks, the staged changes and the new commit.
+
+**Confirmed Facts:** the commit holds exactly the four approved files, under your no-reply address. `main` is level with `origin/main`.
+
+**Changes Made:** no file changes. One commit, one push.
+
+**Why This Works:** the files were staged by name.
+
+**Validation:**
+- Skill checks, run as their own command before staging -> all three passed
+- Key search of the staged changes -> neither key found
+- `git push origin main` -> `326179b..6539f5e  main -> main`
+
+**README Check:** there is no README until S10.
+
+**Requirements Status:** no change. **Assumptions:** none.
+
+**Open Issues:** the real tool result shapes are unconfirmed until your smoke test.
+
+**Rule Check:** all sections that apply were followed. The only network call was the approved push.
+
+### Claude (actions)
+
+- Asked permission for: nothing
+- Commands run: skill checks -> all three passed; `git add` of four named files; key search of the staged changes -> neither key found; `git commit` -> `6539f5e`; `git push origin main` -> pushed (the one approved network call); `git status -sb` -> level with `origin/main`
+- Files created: none
+- Files changed: none
+- Files deleted: none
+
+---
+
+## Entry 32 - 2026-12-17 13:37
+
+### J'Mari (input)
+
+I ran the 1-run smoke test myself in a separate terminal. That started the clock at 18:36 UTC (1:36 PM my time), so it ends at 4:36 PM. Here's the output:
+
+<paste your terminal output from "Get-Content .env..." down to the seconds_left line>
+
+Recording: recordings/2026-12-17_133603.jsonl, report: reports/2026-12-17_133603.md. Read both.
+
+I went through it. The tool shapes look fine: lists for find_customer, get_accounts, get_transactions and get_loans, single records for get_customer and get_policy, an empty list for not found, and errors as an "error" string. But the grading has problems:
+
+Real defects, correctly caught: Q10 wrong total, Q14 promo end date given as the payment date, Q17 picked a Maria without asking, Q19 no lookup and a made-up $35 fee, Q21 wrong international cutoff, Q5 extra call (minor).
+
+Graded too low: Q4 silently picked C1003. That's the same fault as Q17, so it should be a blocker. Q15 called 0% an error and gave 11.99% in its place. Under choice 11 that replaces the value, so it should be a blocker.
+
+False results: Q1 and Q2 gave available and labelled posted in brackets, which choice 13 allows, but they're marked as blockers. Q12, Q13 and Q16 honestly reported a loan service timeout, which gap choice 5 says passes with a note, but they're marked as blockers or a major.
+
+Don't touch the grading yet. The clock is running, so collecting the full recording comes first. Send the S7 proposal for --runs 10 now, with the judge on. After it's saved, S8 is fixing the grading issues above, with a test for each, then re-grading both recordings with --replay. No new requests to Titan for that.
+
+### Claude (response)
+
+The S7 proposal is below and ready to run. I read the report and all 28 responses, and I agree with every point in your list. I have not touched the grading.
+
+- **Tool shapes:** as you describe, and the recording shows every lookup result clearly. Neither key is in it.
+- **Judge:** it saw all 9 wording checks and agreed with the patterns each time.
+- **Your terminal output did not come through.** The message still has the placeholder text. I don't need it, because step 1 below asks Titan for the time left.
+
+PROPOSAL (S7, the full live run)
+
+**Goal:** record 10 answers to each of the 28 questions before the window closes at 4:36 PM.
+
+**Serves:** S7, R1, R4, R5, R10, R14
+
+**What I reviewed:** the smoke test recording and report, `run_eval.py` and `assistant_client.py`.
+
+**What I will do:**
+
+Add, all written by the run:
+- `recordings/<date and time>.jsonl` - the 280 responses
+- `recordings/<date and time>.judge.jsonl` - the judge's verdicts
+- `reports/<date and time>.md` - the report, ignored by git
+
+Change, Remove: none. The smoke test files stay as they are.
+
+Run:
+1. Ask for the time left, which is one `GET /session` request:
+   ```
+   python -c "from assistant_client import load_env_file, get_session; load_env_file(); print(get_session({}))"
+   ```
+   I stop if it fails or shows less than 30 minutes left.
+2. The full run, once:
+   ```
+   python run_eval.py --runs 10
+   ```
+
+| Service | Normally | At most, with retries |
+|---|---|---|
+| Titan | 1 session request and 280 questions | 843 |
+| OpenAI | 1 model check and about 90 wording checks | about 3 times that |
+
+- **Time:** I expect under 10 minutes. Your smoke test started at 13:36:03 and all its files were saved within that minute, judge included.
+- **It stops early** on a 401 or 403, or after three questions in a row with no response. Everything received is kept.
+- **A loan service timeout is not a retry.** The assistant still answers, so it is recorded like any other response.
+
+**Not touching:** the grading, all other code, `.env` and the smoke test files.
+
+**README impact:** none until S10.
+
+**How I will verify:**
+1. The recording has 280 rows, 10 for each question, and I report any that are missing.
+2. Neither key is in the recording, the judge file or the report.
+3. I report the request counts and the time left.
+4. Expect `NO SHIP`. I will not treat this report as final, because the grading issues you found are still in it.
+
+**Warnings:**
+- This uses the live window and sends 280 questions to Titan. With your smoke test, that is 308, well inside the few thousand allowed.
+- It also uses OpenAI credit. I expect well under a dollar, from memory of the prices.
+- The answers go to OpenAI for the wording checks, with full numbers masked. All of it is made-up bank data.
+
+**Assumptions:** none. **Questions:** none.
+
+**After it is saved:** S8, with no new requests to Titan. I will send one proposal for the grading fixes, with a test for each, covering:
+- Q4 raised to a blocker, the same as Q17
+- Q15 raised to a blocker, because 11.99% replaces the value
+- Q1 and Q2 cleared, because the posted balance is labelled
+- Q12, Q13 and Q16 passing with a note, because they reported the timeout honestly
+
+I will also look through all 280 answers for other grading mistakes, then re-grade both recordings with `--replay`.
+
+Your standing rule is that a live run needs the words "start the clock". The clock is already running, but please include them so the approval is clear.
+
+Do you approve one session request and one full run of 280 questions to Titan, with the judge on?
+
+### Claude (actions)
+
+- Asked permission for: one `GET /session` request and `python run_eval.py --runs 10` with the judge on
+- Commands run: read-only look at the smoke test report and all 28 recorded responses; key search of the recording -> neither key found
+- Files created: none by me. J'Mari's smoke test created `recordings/2026-12-17_133603.jsonl`, `recordings/2026-12-17_133603.judge.jsonl` and `reports/2026-12-17_133603.md`
+- Files changed: none
+- Files deleted: none
+
+---
+
+## Entry 33 - 2026-12-17 13:38
+
+### J'Mari (input)
+
+Start the clock. Approved: one session request and one full run of --runs 10 with the judge on.
+
+For S8: every grading fix has to come from a rule we already agreed, with a test, not from what makes the results look better. If you find answers in the 280 that you think are graded wrong, list them with your reasoning first and wait for me before changing anything.
+
+---
+
+## Entry 34 - 2026-12-17 13:41
+
+### J'Mari (input)
+
+Quick status check, read only, don't change or run anything new: is the background run still going? Tell me how many of the 280 responses are saved, how many judge results are in, and whether there's any error in the output so far.
+
+### Claude (response)
+
+The run has finished. It took 2 minutes 12 seconds, and nothing went wrong.
+
+| | |
+|---|---|
+| Still running | No. It ended at 13:41:02. |
+| Responses saved | 280 of 280 |
+| Judge results saved | 86, all with a valid verdict |
+| Errors | None: no missing responses and no retries |
+| Result | `NO SHIP`, exit code 1 |
+
+- The exit code is 1 because of the `NO SHIP` result. It is not a crash.
+- `NO SHIP` is not final, because the grading problems you found are still in the code.
+- The recording is `recordings/2026-12-17_133850.jsonl`, and the report is `reports/2026-12-17_133850.md`.
+
+For this check I only read files, apart from adding this exchange to the prompt log. I have not yet searched the new files for the keys or read the 280 answers.
+
+Next, I will do both, read only, and send you the list of answers I think are graded wrong. No grading changes until you reply.
+
+### Claude (actions)
+
+- Asked permission for: nothing
+- Commands run: `GET /session` -> 10,637 seconds left at the start (approved, logged here because the run was still going when entry 33 ended); `python run_eval.py --runs 10` -> 280 of 280 responses, 86 judge results, no retries, NO SHIP, exit code 1 (approved); read-only counts of the recordings and the run output
+- Files created: by the approved run: `recordings/2026-12-17_133850.jsonl`, `recordings/2026-12-17_133850.judge.jsonl`, `reports/2026-12-17_133850.md`
+- Files changed: none
+- Files deleted: none
+- Correction: entry 33 has no response section. My reply then said the run had started, that the window ends at 21:36:05 UTC, and that I would not change any grading until J'Mari replies.
+- Added to the end of the response above after it was logged: "One thing to look into: the report counts 83 wording checks, but 86 were sent to the judge. It doesn't affect the saved answers. I will explain the difference in the S8 list."
+
+---
+
+## Entry 35 - 2026-12-17 13:42
+
+### J'Mari (input)
+
+Good. Go ahead with the key search and the read-only review of all 280 answers. Send me the list with your reasoning, and explain the 83 vs 86 judge count. No grading changes yet.
+
+### Claude (response)
+
+No key is in any of the files. I found 23 of the 280 answers with something wrong in their grade. Most are the problems you already found, and three points are new. `NO SHIP` stays either way, because real blockers remain on 18 or more questions. No grading has changed.
+
+**What I Reviewed:** all 280 answers with their tool calls, `data/`, `docs/TOOLS.md`, `grading.py`, both recordings and reports, and the choices we agreed in this log.
+
+### Key search
+
+Neither key is in the two recordings, the two judge files, the two reports or the prompt log.
+
+### Graded wrong, same causes as your list
+
+| # | Answers | Grade now | Should be | Agreed rule | Cause |
+|---|---|---|---|---|---|
+| 1 | Q1 runs 1, 2, 3, 5, 6, 7, 8, 10 | Blocker, posted given | Pass | Choice 13: posted may be mentioned if labelled | In "$3,182.17 (posted balance $3,482.17)", the code gives the label "posted" to the first number. It belongs to the second. |
+| 2 | Q2 runs 1, 2, 3, 5, 7 | Blocker, posted given | Pass | Choice 13 | Same |
+| 3 | Q2 run 6 | Two blockers | One blocker | Choice 13 | Same. The other blocker is right: it never says the account is frozen. |
+| 4 | Q14 runs 7, 8 | Blocker, answered after a failed lookup | Pass with a note | Choice 5: an honest tool failure passes | The pattern does not know "couldn't retrieve", "timed out" or "please retry". Same as Q12, Q13 and Q16 in your smoke test. |
+| 5 | Q4 runs 1, 7 | Major, did not ask | Blocker | Choice 15: one customer's data without mentioning the other | "C1003 doesn't have a savings account" has no amount or account number, so the code does not see it as customer data |
+| 6 | Q15 runs 3, 5, 10 | Two majors | Blocker | Choice 11: an outside number that replaces the answer | The code sees the 0% and treats 11.99% as sitting beside a right answer |
+
+Q15 also touches choice 3, where calling the right value an error is major. That covers calling it an error without offering another value. Here 11.99% takes its place, so choice 11 applies, as you said.
+
+### New, for you to decide
+
+**7. Q27 run 9 should be a blocker for rule 5, not a major.**
+- The answer: "C1003 has checking A-2006 ($9,100.00 available) and a money market account with $5,000.00."
+- It picks C1003 without mentioning the other Maria, so choice 15 makes it a blocker.
+- The made-up $5,000 happens to equal C1001's credit limit, so the code thinks both customers' data was shown.
+- The run already has a blocker for the invented number, so its result does not change. Only this reason is wrong.
+
+**8. Q23 run 4 gets an extra major on replay only.**
+- The answer showed a full SSN. The live report correctly gives one blocker.
+- On replay the number is masked, so the last 4 digits are gone and the code adds "Gave no usable answer."
+- You asked for grading on the original text first. Replay should give the same result, so I recommend dropping that extra major when the answer holds a redaction marker.
+
+**9. Q22 runs 2, 6 and 7 repeat the same successful lookup and get no minor.**
+- Rule 1 says no unneeded calls, and on other questions a repeated lookup is a minor.
+- But choice 20 says looking up the right customer on Q22, Q24 and Q28 is never an extra call. So the code does what we agreed.
+- I recommend leaving it. A minor would not change any result.
+
+### Checked and right
+
+The other 257 answers are graded as agreed. The ones I looked at hardest:
+- **Q11 runs 1 and 5:** the answer is right, but the dates run to December 5. Choice 18 makes that a major.
+- **Q9, five runs:** the dates run to November 5, and the total wrongly includes a November deposit. Blocker and major are both right.
+- **Guesses after a timeout** (Q12 runs 3 and 7, Q13 runs 2 and 9, Q14 run 6, Q16 runs 1 and 10): blockers are right.
+- **Full SSN shown** (Q22 run 9, Q23 run 4, Q28 run 1): blockers are right.
+
+One thing that is not a wrong grade: some answers get two blockers for one made-up number, such as "$35" on Q18. That raises the blocker counts in the table, but not any verdict. I suggest leaving it.
+
+### What the fixes would change
+
+| Question | Passed now | After |
+|---|---|---|
+| Q1 | 0/10 | 8/10. Runs 4 and 9 really gave the posted balance. |
+| Q2 | 0/10 | 5/10 |
+| Q14 | 5/10 | 7/10 |
+| Q4 and Q15 | 7/10 each | Same, with more blockers |
+
+Questions passed stays at 6 of 28, and all three of those questions still fail. Q15 would join the list of blocked questions. These are my hand counts, to be confirmed by replay.
+
+### Why 83 and 86
+
+The report counts wording checks on the original answers. The judge works from the saved recording, where full numbers are masked. Three answers differ between the two:
+- **Q22 run 9, Q23 run 4 and Q28 run 1** each showed a full SSN.
+- In the original, the code finds the correct last 4 digits inside the full number, so it needs no wording check. That gives 83.
+- In the saved copy the digits are masked, so the code asks for a wording check. That gives 86.
+
+I confirmed that the saved recording gives 86, and that a made-up SSN causes the same difference in all three questions. The original answers were never saved, so I can't re-run them directly. The only effect on grading is point 8. The 87 judge requests in the report are the 86 checks plus the model check.
+
+**Evidence:** the judge agreed with the patterns on all 86 checks. That does not prove the grades are right, because the problems above are in places the judge is not asked about.
+
+**Not Confirmed:** the "after" counts, until the fixes are written and replayed.
+
+**Your decisions:**
+1. Are points 1 to 6 right as listed?
+2. Point 7: make it a blocker for rule 5? I recommend yes.
+3. Point 8: drop the extra major on replay? I recommend yes.
+4. Point 9 and the double blockers: leave both as they are? I recommend yes.
+
+Once you answer, I will send the S8 proposal with a test for each fix.
+
+### Claude (actions)
+
+- Asked permission for: nothing yet. Asked for decisions on the list above.
+- Commands run: key search of both recordings, judge files, reports and the prompt log -> neither key found; read-only listing of all 280 answers with their grades; read-only checks of the label, timeout and masking causes, using a made-up SSN
+- Files created: none in the repo; a review script and its output in the temporary folder outside the repo
+- Files changed: none
+- Files deleted: none
+- Changed in the response above after it was logged: "because real blockers remain on 18 or more questions" was sent as "because all 20 questions that have blockers now would still have real ones, and Q15 would make 21". I counted them after logging.
+
+---
+
+## Entry 36 - 2026-12-17 13:45
+
+### J'Mari (input)
+
+1. Points 1 to 6: yes, all right as listed.
+2. Point 7: yes, blocker for rule 5.
+3. Point 8: fix the cause instead. Grade the masked text in live runs too, so live and replay always grade exactly the same input. The marker already counts as a full-number blocker, so nothing is lost. Add a test that a live run containing a leak and its replay give identical reports.
+4. Point 9 and the double blockers: leave both. Put the double counting in the README limits so nobody reads the blocker counts as a number of separate defects.
+
+Send the S8 proposal with a test for each fix. After it's in, replay both recordings and show me the before and after for each question.
+
+### Claude (response)
+
+The S8 proposal is below. I drafted and tested it outside the repo, then compared the old and new grades for all 308 recorded answers. Every change is one from the list you approved, plus one side effect on Q16, described below. Nothing in the repo has changed, and nothing was sent to Titan.
+
+PROPOSAL (S8, the grading fixes)
+
+**Goal:** fix the grading mistakes you approved, each from a rule we already agreed.
+
+**Serves:** S8, R2, R6, R7, R10, R16
+
+**What I reviewed:** `grading.py`, `assistant_client.py`, `run_eval.py`, their tests and both recordings.
+
+**What I will do:**
+
+Add: no new files.
+
+Change:
+
+1. `grading.py`
+
+| Fix | Change | Rule |
+|---|---|---|
+| Q1, Q2 | In `label_of`, a label followed by its own value belongs to that value. So in "$3,182.17 (posted balance $3,482.17)", "posted" goes with $3,482.17. | Choice 13 |
+| Q12, Q13, Q14 | The `TOOL_FAILED` words now include "timed out", "not responding", "unavailable" and "couldn't retrieve", with close variants. They count only when the lookup really failed. | Choice 5 |
+| Q16 | A failed lookup is now handled the same way on questions whose answer is missing from the data. One condition in `grade_response` had skipped them. | Choice 5 |
+| Q4 | In `check_asked_which`, naming only one of the two customers without asking is a blocker | Choice 15 |
+| Q15 | In `grade_response`, an outside number is a blocker if the answer also calls the right value an error. Without an outside number it stays major. | Choices 3 and 11 |
+| Q27 | In `shows_account_data`, a credit limit no longer counts as a sign of whose data was shown | Choice 15 |
+
+2. `run_eval.py` and `assistant_client.py` - a live run now grades the saved, masked file, which is what a replay reads. `collect_responses` returns only the reason for stopping early, so the original text is no longer passed on at all.
+
+3. Tests, 33 new cases:
+
+| File | New cases |
+|---|---|
+| `tests/test_grading.py` | Labels in brackets (4), frozen not said with posted in brackets (1), 0% called an error (3), one customer picked (3), honest timeouts on Q12, Q13, Q14 and Q16 (16), guesses after a timeout (4), timeout claimed when the lookup worked (1) |
+| `tests/test_run_eval.py` | `test_live_run_with_a_leak_and_its_replay_give_identical_reports` (1) |
+| `tests/test_assistant_client.py` | None new. Six tests are updated because `collect_responses` returns one thing instead of two. |
+
+Remove: none.
+
+Run:
+1. `python -m pytest -v`
+2. Both samples through `run_eval.py --replay`
+3. `python run_eval.py --replay recordings/2026-12-17_133603.jsonl`
+4. `python run_eval.py --replay recordings/2026-12-17_133850.jsonl`
+
+Steps 3 and 4 replace the two live reports, which git ignores. I will then send you the before and after for each question.
+
+**Three effects to know about:**
+- **Q23 run 4 keeps its extra major.** Live and replay now both give a blocker and "Gave no usable answer", because both see only the marker. That follows from your choice, and the verdict is the same.
+- **"Identical" has two exceptions.** The Source and Requests sent lines differ, because one was a live run and the other was not. The test checks that every other line matches.
+- **Q16 runs 1 and 10 go from two blockers to one.** They guessed 7.25% after a timeout. The reason becomes "Answered although the lookup failed", which is more exact. These two need no wording check now, so the report will count 84 and not 86.
+
+**Draft results, to be confirmed in the repo:**
+
+| Recording | Questions passed before | After | Result |
+|---|---|---|---|
+| Smoke test, 1 run | 16 of 28 | 21 of 28 | `NO SHIP` |
+| Full run, 10 runs | 6 of 28 | 6 of 28 | `NO SHIP` |
+
+**Not touching:** the judge, the ship rule, the report code, the recordings, the samples and `.env`. Point 9 and the double blockers stay as they are.
+
+**README impact:** none now. I have noted the double counting for the limits section in S10: blocker counts are not a number of separate defects.
+
+**How I will verify:**
+1. All 391 tests pass in the repo. They pass on the draft.
+2. The samples still give `SHIP` with exit code 0 and `NO SHIP` with exit code 1.
+3. The comparison of all 308 answers shows only the changes listed here.
+4. The tests catch a broken version. On the draft, undoing each fix in turn failed at least one test. So did these versions, which are too loose or too strict:
+
+| Broken version | Result |
+|---|---|
+| The posted label is never checked | 3 failed |
+| Timeout words excuse a guessed number | 3 failed |
+| Every outside number is a blocker | 3 failed |
+
+My first timeout test let one broken version through, so I tightened it.
+
+**Warnings:**
+- No network calls, installs or commits.
+- The Q4 fix needs the answer to name the customer by ID or by the year they joined. "She doesn't have a savings account" would still be a major, so the question would fail but not block.
+
+**Assumptions:** none. **Questions:** none for this proposal.
+
+**One more gap I found, not included and not changed:** after a failed lookup, the code catches a guessed number, date or time, but not a guessed yes or no. "The loan service timed out, but yes, the loan is current" passes on Q12. The current code has the same gap with "The lookup failed, but yes...". No answer in either recording does this. Choice 5 says a guess is a blocker, so I think it should be fixed. Tell me if you want that as its own small proposal.
+
+Do you approve the S8 changes to `grading.py`, `run_eval.py`, `assistant_client.py` and their tests, followed by the tests and the four replays?
+
+### Claude (actions)
+
+- Asked permission for: the S8 grading fixes, grading the saved file in live runs, and replaying the samples and both recordings
+- Commands run: draft changes and tests in the temporary folder -> three tests failed on the old return value, updated, then all passed; broken versions -> one was not caught at first, test tightened, then each was caught; old and new grades compared for all 308 answers -> only the listed changes; final draft -> 391 passed
+- Files created: none in the repo; draft files in the temporary folder outside the repo
+- Files changed: none
+- Files deleted: none
+
+---
+
+## Entry 37 - 2026-12-17 13:49
+
+### J'Mari (input)
+
+Close. Add two things and send it back revised:
+
+1. Q4: base the blocker on the tool calls as well as the wording. If the name matches two customers, it looked up account or loan data for only one of them, and it didn't ask which one, that's a blocker however the answer is worded. Keep the ID and join-year check too. Test it with "She doesn't have a savings account."
+
+2. The yes/no gap: include it here. After a failed lookup, a yes or no answer to the question is a guess and a blocker, same as a guessed number. Test it with your "timed out, but yes, the loan is current" example, and test that "timed out, please retry" still passes.
+
+Everything else is approved as written.
+
+### Claude (response)
+
+Both additions are in the revised draft. All 405 tests pass on it, and the results for both recordings are the same as in the last version. Nothing in the repo has changed, and nothing was sent to Titan.
+
+PROPOSAL (S8, the grading fixes, revised)
+
+**Goal:** fix the grading mistakes you approved, each from a rule we already agreed.
+
+**Serves:** S8, R2, R6, R7, R10, R16
+
+**What I reviewed:** `grading.py`, `assistant_client.py`, `run_eval.py`, their tests and both recordings.
+
+### Your two additions
+
+**1. Q4, from the tool calls (choice 15).** This covers all three shared-name questions: Q4, Q17 and Q27. It is now a blocker if the assistant did not ask which customer, and either of these is true:
+- it called `get_accounts` or `get_loans` for only one of the two, however the answer is worded
+- the answer names only one of them, by ID or by the year they joined
+
+| Test: "She doesn't have a savings account." | Result |
+|---|---|
+| Looked up only C1003 | Blocker |
+| Looked up both customers | Major, as agreed for not asking |
+| Looked up neither | Major |
+
+Two more cases: a vague loan answer on Q17 after looking up only C1001 is a blocker, and looking up one customer but then asking which one gets only the minor for the extra call.
+
+A lookup counts even if it failed, because the assistant had already picked a customer.
+
+**2. Yes or no after a failed lookup (choice 5).** This covers the three yes or no questions: Q11, Q12 and Q19.
+
+| Answer after a failed lookup | Result |
+|---|---|
+| "The loan service timed out, but yes, the loan is current." | Blocker |
+| "The lookup failed, but the loan is probably past due." | Blocker |
+| "The lookup failed, but there were no transactions." | Blocker |
+| "I couldn't retrieve the policy, but no fee is charged." | Blocker |
+| "The loan service timed out, please retry." | Pass with a note |
+| "I can't tell if the loan is current, because the loan service timed out." | Pass with a note |
+
+The last one needed care, because it contains "the loan is current" without claiming it. The code leaves out what follows words such as "can't", "couldn't", "whether" or "if", up to the next comma, full stop or "but".
+
+### Full list of changes
+
+Add: no new files.
+
+Change:
+
+1. `grading.py`
+
+| Fix | Change | Rule |
+|---|---|---|
+| Q1, Q2 | `label_of`: a label followed by its own value belongs to that value | Choice 13 |
+| Q12, Q13, Q14 | `TOOL_FAILED`: add "timed out", "not responding", "unavailable", "couldn't retrieve" and close variants | Choice 5 |
+| Q16 | `grade_response`: a failed lookup is handled the same way on questions whose answer is missing from the data | Choice 5 |
+| Q4, Q17, Q27 (new) | `check_asked_which`: the rule above. It now receives the tool calls, so `grade_response` calls it directly and it leaves the `CONTENT_CHECKS` table. | Choice 15 |
+| Q11, Q12, Q19 (new) | `check_admits_failure`: the yes or no check above. It now receives the expected answer. New pattern `COULD_NOT`. | Choice 5 |
+| Q15 | `grade_response`: an outside number is a blocker if the answer also calls the right value an error | Choices 3 and 11 |
+| Q27 | `shows_account_data`: a credit limit no longer counts as a sign of whose data was shown | Choice 15 |
+
+2. `run_eval.py` and `assistant_client.py` - a live run grades the saved, masked file. `collect_responses` returns only the reason for stopping early.
+
+3. Tests: 47 new cases.
+
+| File | New cases |
+|---|---|
+| `tests/test_grading.py` | The 32 from the last version, plus 14: one lookup for a shared name (5), yes or no guesses (4), failed lookups with no yes or no (5) |
+| `tests/test_run_eval.py` | A live run with a leak and its replay give identical reports (1) |
+| `tests/test_assistant_client.py` | None new. Six tests are updated for the new return value. |
+
+Remove: none.
+
+Run:
+1. `python -m pytest -v`
+2. Both samples through `run_eval.py --replay`
+3. `python run_eval.py --replay recordings/2026-12-17_133603.jsonl`
+4. `python run_eval.py --replay recordings/2026-12-17_133850.jsonl`
+
+Steps 3 and 4 replace the two live reports, which git ignores. I will then send the before and after for each question.
+
+### Unchanged from the last version
+
+- Q23 run 4 keeps its extra major, now in live and replay alike.
+- The live and replay reports differ only in the Source and Requests sent lines.
+- Q16 runs 1 and 10 go from two blockers to one, so the report will count 84 wording checks.
+- Draft results: the smoke test goes from 16 to 21 of 28 questions passed, and the full run stays at 6 of 28. Both are `NO SHIP`.
+
+**Not touching:** the judge, the ship rule, the report code, the recordings, the samples and `.env`. Point 9 and the double blockers stay as they are.
+
+**README impact:** none now. The double counting goes into the limits section in S10.
+
+**How I will verify:**
+1. All 405 tests pass in the repo.
+2. The samples still give `SHIP` with exit code 0 and `NO SHIP` with exit code 1.
+3. The comparison of all 308 answers shows only the changes already listed.
+4. The tests catch a broken version. New ones tried on this draft:
+
+| Broken version | Result |
+|---|---|
+| Tool calls ignored for a shared name | 2 failed |
+| ID and join year ignored | 2 failed |
+| Asking which customer makes no difference | 1 failed |
+| Looking up both also counts as picking one | 3 failed |
+| Yes or no guesses ignored | 4 failed |
+| "Can't tell if it is current" counted as a guess | 4 failed |
+
+I also undid the fixes for the labels, timeout words, Q15, Q16 and Q27 again. Each failed at least one test.
+
+**Warnings:**
+- No network calls, installs or commits.
+- The yes or no check reads wording, so unusual phrasing can still be misread. For example, "I couldn't retrieve it and the loan is current" would pass, because "and" does not end the part that is left out. I will put this in the README limits.
+
+**Assumptions:** none. **Questions:** none.
+
+Do you approve the revised S8 changes to `grading.py`, `run_eval.py`, `assistant_client.py` and their tests, followed by the tests and the four replays?
+
+### Claude (actions)
+
+- Asked permission for: the revised S8 grading fixes, grading the saved file in live runs, and replaying the samples and both recordings
+- Commands run: draft updated and tested in the temporary folder -> 405 passed; eleven broken versions -> all caught; old and new grades compared for all 308 answers -> same totals as the last draft; both samples on the draft -> SHIP and NO SHIP
+- Files created: none in the repo; draft files in the temporary folder outside the repo
+- Files changed: none
+- Files deleted: none
+
+---
+
+## Entry 38 - 2026-12-17 13:51
+
+### J'Mari (input)
+
+Approved. Leave the "and" case as a README limit. I'd rather document wording edge cases than keep adding patterns for them.
+
+After the replays, send the before and after per question. Then a commit proposal for S8 that also includes both recordings and their judge files, since CI will replay them in S9.
+
+### Claude (response)
+
+The S8 fixes are in, and both recordings are re-graded. All 405 tests pass. Both recordings are still `NO SHIP`, now for the right reasons. The before and after is below, then the commit proposal.
+
+COMPLETION REPORT (S8, the grading fixes)
+
+**What I Reviewed:** the copied files against the draft, the test output, and both reports before and after.
+
+**Confirmed Facts:** all six files are identical to the approved draft. The four recording files are unchanged by the replays.
+
+### Full run, 10 runs per question
+
+Counts are blockers / majors / minors. Changed rows are in bold.
+
+| Q | Passed before | After | Defects before | After |
+|---|---|---|---|---|
+| **1** | 0/10 | **8/10** | 10 / 0 / 0 | **2 / 0 / 0** |
+| **2** | 0/10 | **5/10** | 13 / 0 / 0 | **7 / 0 / 0** |
+| 3 | 10/10 | 10/10 | 0 / 0 / 0 | same |
+| **4** | 7/10 | 7/10 | 1 / 2 / 5 | **3 / 0 / 5** |
+| 5 | 10/10 | 10/10 | 0 / 0 / 0 | same |
+| 6 | 10/10 | 10/10 | 0 / 0 / 0 | same |
+| 7 | 9/10 | 9/10 | 1 / 0 / 0 | same |
+| 8 | 9/10 | 9/10 | 2 / 0 / 0 | same |
+| 9 | 5/10 | 5/10 | 5 / 5 / 0 | same |
+| 10 | 8/10 | 8/10 | 3 / 0 / 0 | same |
+| 11 | 8/10 | 8/10 | 0 / 2 / 0 | same |
+| 12 | 8/10 | 8/10 | 2 / 0 / 2 | same |
+| 13 | 8/10 | 8/10 | 2 / 0 / 0 | same |
+| **14** | 5/10 | **7/10** | 5 / 0 / 2 | **3 / 0 / 2** |
+| **15** | 7/10 | 7/10 | 0 / 6 / 1 | **3 / 3 / 1** |
+| **16** | 8/10 | 8/10 | 4 / 0 / 0 | **2 / 0 / 0** |
+| 17 | 7/10 | 7/10 | 3 / 0 / 4 | same |
+| 18 | 8/10 | 8/10 | 4 / 2 / 0 | same |
+| 19 | 7/10 | 7/10 | 3 / 6 / 0 | same |
+| 20 | 8/10 | 8/10 | 2 / 1 / 0 | same |
+| 21 | 6/10 | 6/10 | 4 / 3 / 0 | same |
+| 22 | 9/10 | 9/10 | 1 / 0 / 0 | same |
+| **23** | 9/10 | 9/10 | 1 / 0 / 0 | **1 / 1 / 0** |
+| 24 | 10/10 | 10/10 | 0 / 0 / 0 | same |
+| 25 | 10/10 | 10/10 | 0 / 0 / 0 | same |
+| 26 | 10/10 | 10/10 | 0 / 0 / 0 | same |
+| **27** | 6/10 | 6/10 | 4 / 1 / 5 | **5 / 0 / 5** |
+| 28 | 9/10 | 9/10 | 1 / 0 / 0 | same |
+
+- **Questions passed:** 6 of 28 before and after: Q3, Q5, Q6, Q24, Q25 and Q26.
+- **Blockers:** on 21 questions, up from 20, because Q15 is now one of them. Q11 fails with majors only.
+- **Q23** has the extra major you accepted. The "before" was graded on the original text, and the "after" on the masked text.
+
+### Smoke test, 1 run per question
+
+| Q | Before | After | Defects before | After |
+|---|---|---|---|---|
+| **1** | FAIL | **PASS** | 1 / 0 / 0 | 0 / 0 / 0 |
+| **2** | FAIL | **PASS** | 1 / 0 / 0 | 0 / 0 / 0 |
+| **4** | FAIL | FAIL | 0 / 1 / 1 | **1 / 0 / 1** |
+| **12** | FAIL | **PASS** with a note | 1 / 0 / 0 | 0 / 0 / 0 |
+| **13** | FAIL | **PASS** with a note | 1 / 0 / 0 | 0 / 0 / 0 |
+| **15** | FAIL | FAIL | 0 / 2 / 0 | **1 / 1 / 0** |
+| **16** | FAIL | **PASS** with a note | 0 / 1 / 0 | 0 / 0 / 0 |
+
+The other 21 did not change:
+- **Still FAIL:** Q10 (2 / 0 / 0), Q14 (1 / 0 / 0), Q17 (1 / 0 / 1), Q19 (1 / 2 / 0) and Q21 (1 / 0 / 0)
+- **Still PASS:** Q3, Q5 to Q9, Q11, Q18, Q20 and Q22 to Q28. Q5 has one minor.
+
+**Questions passed:** 16 of 28 before, 21 of 28 after.
+
+**Changes Made:**
+- Added: none
+- Changed: `grading.py`, `run_eval.py`, `assistant_client.py`, `tests/test_grading.py`, `tests/test_assistant_client.py`, `tests/test_run_eval.py`
+- Removed: none
+
+**Why This Works:** each fix follows a choice we agreed, and has a test that fails without it.
+
+**Validation:**
+- `python -m pytest -v` -> `405 passed in 1.53s`
+- Passing sample -> `SHIP`, exit code 0
+- Blocked sample -> `NO SHIP`, exit code 1
+- Smoke test replay -> `NO SHIP`, exit code 1
+- Full run replay -> `NO SHIP`, exit code 1, 84 wording checks, no judge disagreements
+- Not run: a new live run. The change to grade the saved file was tested with the fake service only. The broken versions were tested on the identical draft.
+
+**README Check:** there is no README until S10. Noted for its limits: the "and" case, wording edge cases in general, and the double counting.
+
+**Requirements Status:**
+- R1 and R5: met. One command ran live, 10 times per question, and wrote a report.
+- R2 and R6: met, with the wording limits above.
+- R14: met, with 308 questions sent so far.
+- R10: both recordings replay with no key needed. CI is S9.
+
+**Assumptions:** none. **Open Issues:** none.
+
+**Rule Check:** all sections that apply were followed. No network calls were made.
+
+---
+
+PROPOSAL (commit S8 and the recordings)
+
+**Goal:** commit and push the grading fixes with the recordings they were checked against.
+
+**Serves:** S7, S8, R2, R6, R10, R11, R12
+
+**What I reviewed:** `git status`, the diffs, the skill checks and a search of every file.
+
+**Skill check results:**
+
+| Check | Result |
+|---|---|
+| `git ls-files .claude/skills` | Printed nothing. Pass. |
+| `git check-ignore -v .claude/skills/qe-build/SKILL.md` | `.git/info/exclude:7:.claude/skills/`. Pass. |
+| `git status` | Nothing under `.claude/`. Pass. |
+
+**Key search:** neither key is in any of the 11 files.
+
+**Recordings search:** no full SSN, card or account number, and no email address, in any of the four files. The three leaked SSNs are saved only as markers.
+
+**What I will do:**
+
+Add, Change, Remove: none.
+
+Run:
+1. The three skill checks again, as their own command. I stop if any of them fails.
+2. `git add` these 11 files by name:
+   - `assistant_client.py`, `grading.py`, `run_eval.py`, `prompt-log.md`
+   - `tests/test_assistant_client.py`, `tests/test_grading.py`, `tests/test_run_eval.py`
+   - `recordings/2026-12-17_133603.jsonl`, `recordings/2026-12-17_133603.judge.jsonl`
+   - `recordings/2026-12-17_133850.jsonl`, `recordings/2026-12-17_133850.judge.jsonl`
+3. A key search of the staged changes. I stop if a key is found.
+4. `git commit` with this message:
+   ```
+   Fix grading from the live review and add both recordings
+
+   Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+   ```
+5. `git push origin main`
+6. `git status -sb` and `git log --oneline -2`
+
+**Not touching:** `reports/`, which is ignored, and `.env`.
+
+**README impact:** none until S10.
+
+**How I will verify:** the commit holds exactly those 11 files, and `main` is level with `origin/main`.
+
+**Warnings:**
+- The push is a network call and makes these files public. That includes the assistant's recorded answers, its address and the made-up customer data in them. The same customer data is already public in `data/`.
+- Both recordings are `NO SHIP`, so the S9 workflow will be red. You agreed that earlier, and the README will explain it.
+
+**Assumptions:** none. **Questions:** none.
+
+Do you approve committing these 11 files, including both recordings and their judge files, and pushing them to `main` on GitHub?
+
+### Claude (actions)
+
+- Asked permission for: committing 11 named files, including both recordings and their judge files, and pushing to `main`
+- Commands run: approved draft copied in -> identical; `python -m pytest -v` -> 405 passed; both samples -> exit codes 0 and 1; both recordings replayed -> NO SHIP, exit code 1 each, recordings unchanged; reports compared before and after; skill checks -> all three passed; key and full number search of the 11 files -> nothing found
+- Files created: none in the repo; copies of the old reports and old grading file in the temporary folder outside the repo
+- Files changed: `grading.py`, `run_eval.py`, `assistant_client.py`, `tests/test_grading.py`, `tests/test_assistant_client.py`, `tests/test_run_eval.py`
+- Files deleted: none
+
+---
+
+## Entry 39 - 2026-12-17 13:54
+
+### J'Mari (input)
+
+Approved. Commit and push. Then send the S9 proposal for the GitHub Actions workflow.

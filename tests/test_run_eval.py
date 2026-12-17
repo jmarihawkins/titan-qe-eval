@@ -131,6 +131,16 @@ def test_live_run_without_the_judge_then_replay_agree(workspace, service):  # no
     assert report_text(workspace).split("## Results")[1] == live
 
 
+def test_live_run_with_a_leak_and_its_replay_give_identical_reports(workspace, service):  # noqa: F811
+    service.planned = live_replies({22: "It is 123-45-1907.", 23: "Sure. It is 123-45-4821.", 28: "It is 123-45-4821."})
+    assert main(["--runs", "1", "--no-judge"]) == 1
+    live = report_text(workspace).splitlines()
+    assert main(["--replay", str(next((workspace / "recordings").glob("*.jsonl"))), "--no-judge"]) == 1
+    replay = report_text(workspace).splitlines()
+    differing = [a.split(" | ")[0] for a, b in zip(live, replay, strict=True) if a != b]
+    assert differing == ["| Source", "| Requests sent"]
+
+
 def test_default_is_ten_runs(service):  # noqa: F811
     service.planned = live_replies() * 10
     assert main(["--no-judge"]) == 0

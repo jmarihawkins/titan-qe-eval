@@ -55,7 +55,7 @@ def run_live(path, entries, bank, runs, use_judge):
         check_model(judge, counts)
 
     print(f"Asking {len(entries)} questions {runs} times. Saving to {path}.")
-    rows, stopped = collect_responses([entry["question"] for entry in entries], runs, path, counts)
+    stopped = collect_responses([entry["question"] for entry in entries], runs, path, counts)
 
     results, judge_status = {}, "off (--no-judge)"
     if use_judge:
@@ -68,7 +68,8 @@ def run_live(path, entries, bank, runs, use_judge):
         "source": f"live run, saved to {path.as_posix()}",
         "base_url": setting("TITAN_BASE_URL", DEFAULT_BASE_URL),
         "recording": path,
-        "rows": rows,
+        # Grade the saved file, so a replay grades exactly the same text.
+        "rows": load_rows(path),
         "stopped": stopped,
         "counts": counts,
         "judge_results": results,

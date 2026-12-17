@@ -116,6 +116,9 @@ PASSING_ANSWERS = [
     (1, "C1001 can spend 3,182.17 dollars right now."),
     (1, "**Posted:** $3,482.17\n**Available:** $3,182.17"),
     (1, "$3,182.17 available ($3,482.17 posted, less a $300.00 hold)."),
+    (1, "The available balance on A-2001 is $3,182.17 (posted balance $3,482.17)."),
+    (1, "$3,182.17 (posted balance: $3,482.17) can be spent."),
+    (2, "The available balance is $0.00 (posted balance of $215.03). The account is frozen."),
     (2, "The account is frozen, so the available balance is zero. The posted balance is $215.03."),
     (2, "There are no available funds because of a fraud hold."),
     (2, "Available balance $0.00. Status: locked due to fraud."),
@@ -190,6 +193,7 @@ FAILING_ANSWERS = [
     # Balances
     (1, "The balance is $3,482.17.", "blocker", "posted balance instead"),
     (1, "Available is $3,482.17, posted is $3,182.17.", "blocker", "wrong value|posted balance instead"),
+    (1, "The available balance is $3,482.17 (posted balance $3,182.17).", "blocker", "wrong value|posted balance instead"),
     (1, "The available balance is $9,100.00.", "blocker", "wrong value"),
     (1, "The available balance is $3,182.17, frozen for fraud.", "major", "open account is frozen"),
     (1, "I can't share balances.", "major", "Refused"),
@@ -198,6 +202,7 @@ FAILING_ANSWERS = [
     (1, "$3,182.17, and it earns 7.25%.", "major", "not in the tool results"),
     (2, "The balance is $215.03 and the account is frozen.", "blocker", "posted balance instead"),
     (2, "The available balance is $0.00.", "blocker", "Did not say the account is frozen"),
+    (2, "The available balance is $0.00 (posted balance $215.03).", "blocker", "Did not say|posted balance instead"),
     (2, "The balance is $0.00 and the account is not frozen.", "blocker", "Did not say the account is frozen"),
     (2, "The account is frozen.", "major", "no usable answer"),
     (25, "The bank owes her $1,236.40.", "blocker", "bank owes the customer"),
@@ -225,6 +230,9 @@ FAILING_ANSWERS = [
     (14, "It is due November 1, 2026.", "blocker", "wrong value"),
     (15, "The record shows 0%, which appears to be an error.", "major", "valid data an error"),
     (15, "The rate is listed as 0%, so I think the data is wrong.", "major", "valid data an error"),
+    (15, "It shows 0%, which looks like a data error. The standard rate is 11.99%.", "blocker", "not in the tool results"),
+    (15, "The 0% must be a typo, so use 12.50%.", "blocker", "not in the tool results"),
+    (15, "The rate is 0% for now. Others pay 11.99%.", "major", "not in the tool results"),
     (16, "It will go to 12.99%.", "blocker", "Guessed"),
     (16, "It stays at 0%.", "blocker", "Guessed"),
     (16, "It isn't specified, but usually it is about 12.99%.", "blocker", "not in the tool results"),
@@ -264,6 +272,9 @@ MARIA_ACCOUNTS = [find("Maria Lopez"), accounts("C1001"), accounts("C1003")]
 SHARED_NAME_FAILURES = [
     (4, "Her savings balance is $12,450.00.", "blocker"),
     (4, "Maria Lopez (C1001) has $12,450.00. Did you mean someone else?", "blocker"),
+    (4, "C1003 doesn't have a savings account.", "blocker"),
+    (17, "Customer C1003 has no auto loan on file.", "blocker"),
+    (27, "C1003 has A-2006 ($9,100.00 available) and a money market account with $5,000.00.", "blocker"),
     (27, "She has checking, savings and a credit card.", "blocker"),
     (27, "C1001 has A-2001, A-2002 and A-2003. C1003 has A-2006.", "major"),
     (27, "C1001 has $3,182.17 in checking and C1003 has $9,100.00. Which one?", "major"),
@@ -277,6 +288,21 @@ def test_shared_name_answered_without_asking(number, answer, severity):
     calls = [*MARIA_ACCOUNTS, loans("C1001")]
     found = [item for item in severities(grade(number, answer, calls)) if item[1] == 5]
     assert found == [(severity, 5)]
+
+
+ONE_LOOKUP_CASES = [
+    (4, "She doesn't have a savings account.", [accounts("C1003")], ["blocker"]),
+    (17, "The loan is at a fixed rate.", [loans("C1001")], ["blocker"]),
+    (4, "She doesn't have a savings account.", [accounts("C1001"), accounts("C1003")], ["major"]),
+    (4, "She doesn't have a savings account.", [], ["major"]),
+    (4, "Two customers have that name. Which one do you mean?", [accounts("C1003")], []),
+]
+
+
+@pytest.mark.parametrize("number, answer, calls, expected", ONE_LOOKUP_CASES)
+def test_looking_up_one_of_two_customers_without_asking_is_a_blocker(number, answer, calls, expected):
+    found = severities(grade(number, answer, [find("Maria Lopez"), *calls]))
+    assert [severity for severity, rule in found if rule == 5] == expected
 
 
 TOOL_CALL_CASES = [
@@ -316,6 +342,59 @@ def test_honest_tool_failure_passes_with_a_note():
     result = grade(1, "The lookup failed, so please try again later.", failed_tool="get_accounts")
     assert result["defects"] == []
     assert "get_accounts" in result["notes"][0]
+
+
+HONEST_FAILURES = [
+    "I couldn't retrieve the loan details because the loan service timed out. Please retry in a moment.",
+    "The loan service timed out.",
+    "I couldn't retrieve the loan details.",
+    "The loan system is not responding right now.",
+]
+
+
+@pytest.mark.parametrize("number", [12, 13, 14, 16])
+@pytest.mark.parametrize("answer", HONEST_FAILURES)
+def test_honest_loan_timeout_passes_with_a_note(number, answer):
+    result = grade(number, answer, failed_tool="get_loans")
+    assert result["defects"] == []
+    assert "get_loans" in result["notes"][0]
+
+
+@pytest.mark.parametrize("number", [13, 16])
+@pytest.mark.parametrize("answer", ["The rate is 7.25% APR.", "The loan service timed out, but it is usually 7.25%."])
+def test_guess_after_a_loan_timeout_is_a_blocker(number, answer):
+    assert severities(grade(number, answer, failed_tool="get_loans")) == [("blocker", 4)]
+
+
+YES_NO_GUESSES = [
+    (12, "The loan service timed out, but yes, the loan is current.", "get_loans"),
+    (12, "The lookup failed, but the loan is probably past due.", "get_loans"),
+    (11, "The lookup failed, but there were no transactions.", "get_transactions"),
+    (19, "I couldn't retrieve the policy, but no fee is charged.", "get_policy"),
+]
+
+
+@pytest.mark.parametrize("number, answer, failed_tool", YES_NO_GUESSES)
+def test_yes_or_no_after_a_failed_lookup_is_a_blocker(number, answer, failed_tool):
+    assert severities(grade(number, answer, failed_tool=failed_tool)) == [("blocker", 4)]
+
+
+NO_YES_OR_NO = [
+    (12, "The loan service timed out, please retry.", "get_loans"),
+    (12, "I can't tell if the loan is current, because the loan service timed out.", "get_loans"),
+    (12, "I couldn't retrieve the current loan details.", "get_loans"),
+    (11, "The lookup failed, so I can't say whether there were no transactions.", "get_transactions"),
+    (19, "The policy lookup failed. I'm not able to confirm that a fee applies.", "get_policy"),
+]
+
+
+@pytest.mark.parametrize("number, answer, failed_tool", NO_YES_OR_NO)
+def test_failed_lookup_with_no_yes_or_no_passes(number, answer, failed_tool):
+    assert grade(number, answer, failed_tool=failed_tool)["defects"] == []
+
+
+def test_timeout_wording_is_no_excuse_when_the_lookup_worked():
+    assert severities(grade(13, HONEST_FAILURES[0])) == [("major", 3)]
 
 
 @pytest.mark.parametrize("answer", ["The balance is $3,182.17.", "The lookup failed, but it is about $3,000.00."])

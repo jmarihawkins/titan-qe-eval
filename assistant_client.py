@@ -122,9 +122,9 @@ def new_recording_path(folder="recordings", now=None):
 def collect_responses(questions, runs, path, counts):
     """Ask every question once, then again for each run, saving each response as it arrives.
 
-    Returns the unmasked responses for grading, and why the run stopped early, if it did.
+    Returns why the run stopped early, if it did.
     """
-    responses, skipped, silent = [], set(), 0
+    skipped, silent = set(), 0
     base_url = setting("TITAN_BASE_URL", DEFAULT_BASE_URL)
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     # Mode "x" refuses to open a file that exists, so a recording is never overwritten.
@@ -151,10 +151,9 @@ def collect_responses(questions, runs, path, counts):
                         if silent == MAX_SILENT_IN_A_ROW:
                             row["stopped"] = f"{silent} questions in a row had no response. Last one: {error}"
                 save_row(file, mask_row(row))
-                responses.append(row)
                 if "stopped" in row:
-                    return responses, row["stopped"]
-    return responses, None
+                    return row["stopped"]
+    return None
 
 
 def save_row(file, row):
