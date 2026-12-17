@@ -159,16 +159,22 @@ def judge_recording(recording, judge, entries, bank, counts):
 
 
 def calibration_misses(judge):
-    """Cases the saved calibration got wrong, or never ran, with this model and prompt."""
+    """Cases this model and prompt ever got wrong, or have no verdict for, in the saved calibration."""
     rows = load_rows(CALIBRATION_FILE) if Path(CALIBRATION_FILE).exists() else []
-    verdicts = {
-        (row["question"], row["check"], row["answer"]): row["verdict"] for row in rows if is_from(judge, row)
-    }
-    return [
-        case | {"verdict": verdicts.get((case["question"], case["check"], case["answer"]))}
-        for case in load_rows(CASES_FILE)
-        if verdicts.get((case["question"], case["check"], case["answer"])) != case["label"]
-    ]
+    misses = []
+    for case in load_rows(CASES_FILE):
+        verdicts = [
+            row["verdict"]
+            for row in rows
+            if row["verdict"]
+            and is_from(judge, row)
+            and all(row[name] == case[name] for name in ("question", "check", "answer"))
+        ]
+        # A later right answer does not cancel a wrong one, or a bad judge could be rerun until it passed.
+        wrong = [verdict for verdict in verdicts if verdict != case["label"]]
+        if wrong or not verdicts:
+            misses.append(case | {"verdict": wrong[0] if wrong else None})
+    return misses
 
 
 def is_calibrated(judge):

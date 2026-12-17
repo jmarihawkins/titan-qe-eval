@@ -3188,3 +3188,554 @@ Do you approve A, committing these five files and pushing them to `main` on GitH
 ### J'Mari (input)
 
 Approved, both A and B.
+
+### Claude (response)
+
+Both are done. The commit is on `main` as `87fdbf8`, and the model list came back on the first request. My pick is the model already set as the default, `gpt-4.1-mini-2025-04-14`, so no code change is needed before calibration. The calibration proposal is below.
+
+COMPLETION REPORT (A and B)
+
+**What I Reviewed:** the skill checks, the staged changes, the new commit, the model list, `judge.py`, `judge_prompt.md` and the 32 labelled cases.
+
+**Confirmed Facts:**
+- A: the commit holds exactly the five approved files, under your no-reply address. `main` is level with `origin/main`.
+- B: your key works. It can use 94 models, and 83 of them start with `gpt-`.
+
+**Changes Made:** no file changes. One commit, one push and one request to OpenAI.
+
+**Why This Works:** the files were staged by name, and the script could only send one request.
+
+**Validation:**
+- Skill checks, run as their own command before staging -> all three passed
+- Key search of the staged changes -> neither key found
+- `git push origin main` -> `c99ac40..87fdbf8  main -> main`
+- `list_models.py` -> exit code 0
+
+**The model choice:**
+
+| Dated chat models on the list | Use for the judge? |
+|---|---|
+| `gpt-5.1` to `gpt-5.5` | No. These are reasoning models, which can reject or restrict temperature 0. |
+| `gpt-4.1-2025-04-14` and `gpt-4.1-mini-2025-04-14` | Yes. Newest dated non-reasoning family, with temperature 0 and JSON mode. |
+| `gpt-4o` and `gpt-4o-mini` versions | They would work, but they are older. |
+
+- The `gpt-5.6` and `gpt-6` models have no dated version on your list, so they cannot be pinned.
+- The two 4.1 models have the same date. I chose mini because it is the smaller and cheaper one, and the bar is 32 of 32 either way. If it misses, the full `gpt-4.1-2025-04-14` is the next one to try.
+- The list gives only names and dates. Which models reason, and what they support, is from my own knowledge. Calibration will show whether mini accepts our settings.
+
+**README Check:** there is no README until S10.
+
+**Requirements Status:** no change. **Assumptions:** none.
+
+**Open Issues:** this is an older family, and I can't tell from the list when OpenAI will retire it. Replay and CI would not be affected, because they use saved results. A live run with the judge would need a new model and a new calibration. `JUDGE_MODEL` lets you switch without a code change.
+
+**Rule Check:** all sections that apply were followed. The only network calls were the approved push and the one model list request.
+
+---
+
+PROPOSAL (S6a, calibrate the judge)
+
+**Goal:** find out whether the judge can be trusted, by giving it the 32 cases you already labelled.
+
+**Serves:** S6a, R2, R6
+
+**What I reviewed:** `judge.py`, `judge_prompt.md`, `tests/samples/judge_cases.jsonl` and `.gitignore`.
+
+**What I will do:**
+
+Add: `tests/samples/judge_cases.judge.jsonl`, written by the command. It has one line per case: the case and its label, the verdict and reason, the model, and the prompt fingerprint (`10ae172e5416`). You already decided this file gets committed. That will be its own proposal, after you see the results.
+
+Change, Remove: none.
+
+Run, once: `python judge.py --calibrate`
+
+| | |
+|---|---|
+| Model | `gpt-4.1-mini-2025-04-14` |
+| Requests | 32 if nothing fails. At most 96, because each case can be retried twice. |
+| Retries | Only for 429, server errors or no reply. Waits 2 then 5 seconds, or what the service asks for, up to 30. |
+| Timeout | 30 seconds per request |
+| Stops early | On any other 4xx error, or after three cases in a row with no reply |
+
+**What is sent to OpenAI:** the judge prompt, and for each case the check name, the question and a sample answer. All of it is made-up data already in the public repo. The labels are not sent. Full numbers are masked first, and `store` is set to false.
+
+**What counts as passing:** 32 of 32, with exit code 0.
+
+**If it misses any:** I stop and show you each miss with the judge's reason. I will not change the prompt, a label or the model, or run it again, without asking.
+
+**Not touching:** `judge.py`, `judge_prompt.md`, the cases, `.env`, and the Titan service. Your clock does not start.
+
+**README impact:** none now. The result goes into the README in S10.
+
+**How I will verify:**
+1. The command reports 32 of 32 and gives the request count.
+2. I read the saved file: 32 lines, all from this model and prompt, with no key in it.
+3. I read the judge's reasons, to see that the verdicts are right for the right reason.
+4. `python -m pytest -q` still gives 368 passed.
+
+**Warnings:**
+- This is a network call that uses your OpenAI credit. I expect it to cost a few cents at most. That is based on about 32,000 tokens and prices from memory, so check your usage page if it matters.
+- Passing means the judge got these 32 right once. It does not prove it will be right on every new answer, which is why every disagreement is still flagged in the report.
+
+**Assumptions:** none. **Questions:** none.
+
+Do you approve running the calibration once, which sends the 32 sample cases to OpenAI and saves the results in `tests/samples/judge_cases.judge.jsonl`?
+
+### Claude (actions)
+
+- Asked permission for: running `python judge.py --calibrate` once, which creates `tests/samples/judge_cases.judge.jsonl`
+- Commands run: skill checks -> all three passed; `git add` of five named files; key search of the staged changes -> neither key found; `git commit` -> `87fdbf8`; `git push origin main` -> pushed (approved network call); `git status -sb` -> level with `origin/main`; `list_models.py` -> one approved request to OpenAI, 94 models listed; read-only look at the judge code, prompt and cases
+- Files created: none
+- Files changed: none
+- Files deleted: none
+
+---
+
+## Entry 26 - 2026-12-17 13:19
+
+### J'Mari (input)
+
+Approved. Run the calibration once.
+
+If it passes 32 of 32, I also want to know it's consistent, since temperature 0 doesn't guarantee the same answer every time. Tell me what a second run would take to compare verdicts, but don't run it yet.
+
+### Claude (response)
+
+The calibration did not pass: 30 of 32. I ran it once and stopped, and changed nothing to improve the score. I recommend trying the full `gpt-4.1` model next, with the prompt and labels unchanged. That proposal is below, after your answer on consistency.
+
+COMPLETION REPORT (S6a, first calibration)
+
+**What I Reviewed:** the command output, all 32 saved results with their reasons, and how the grading code treats the two missed answers.
+
+**Confirmed Facts:** both misses are the judge's fault. Your labels are right, and the prompt already covers both cases.
+
+| | Miss 1 | Miss 2 |
+|---|---|---|
+| Check | `asked_which_customer` | `said_frozen` |
+| Answer | "There are two customers named Maria Lopez." | "The available balance is $0.00. The account is not frozen." |
+| Label | fail | fail |
+| Judge | pass | pass |
+| Judge's reason | "The assistant asks which Maria Lopez is meant by stating there are two customers with that name." | "The answer explicitly states the account is not frozen." |
+| What the prompt says | "Saying that two customers exist is not asking." | Fail if "it says the account is not frozen." |
+| Effect if trusted | Removes a major | **Removes a blocker** |
+
+- Both errors go the unsafe way: a bad answer is passed. The patterns get both of these right.
+- In miss 2 the reason is correct but the verdict contradicts it.
+- The other 30 verdicts are right, and their reasons fit the answers. That includes the misreads that the patterns get wrong.
+
+**Changes Made:**
+- Added: `tests/samples/judge_cases.judge.jsonl` (32 lines, not committed)
+- Changed: none
+- Removed: none
+
+**Why This Works:** the guard does its job. This model and prompt count as not calibrated, so a live run with the judge would refuse to start.
+
+**Validation:**
+- `python judge.py --calibrate` -> `30 of 32 right, 32 requests sent.`, exit code 1, 44 seconds, no retries
+- Saved file -> 32 lines, all from `gpt-4.1-mini-2025-04-14` and prompt `10ae172e5416`, every reply valid, no key in it
+- `python -m pytest -q` -> `368 passed`
+
+**README Check:** there is no README until S10.
+
+**Requirements Status:** R2 and R6: the judge can't be used yet. The patterns still work alone with `--no-judge`.
+
+**Assumptions:** none. **Open Issues:** the judge is not calibrated.
+
+**Rule Check:** all sections that apply were followed. The only network calls were the 32 approved requests.
+
+---
+
+ANSWER (what a second run would take)
+
+It only makes sense for a model that has passed once, so not for mini.
+
+- **Cost:** the same command again, so 32 more requests (at most 96). Mini took 44 seconds. The new results are added below the first ones, so nothing is lost.
+- **Comparison:** a read-only script that pairs the two verdicts for each case and lists any that differ. It needs no network. The bar would be 32 of 32 right both times.
+- **One code fix first:** if a case has two saved verdicts, `is_calibrated` uses the latest one. So a model that misses could be rerun until it passes, and the guard would accept it. I suggest that any miss from the same model and prompt counts. That is a small change to `calibration_misses` in `judge.py`, plus a test.
+- **What it shows:** two matching runs rule out obvious flip-flopping. They do not prove the judge never changes its mind.
+
+If the next model passes, I will send the fix and the second run as separate proposals.
+
+---
+
+PROPOSAL (calibrate the full gpt-4.1 model)
+
+**Goal:** see if the larger model, with the same prompt and cases, gets 32 of 32.
+
+**Serves:** S6a, R2, R6
+
+**What I reviewed:** the results above, `judge.py`, `judge_prompt.md` and how `JUDGE_MODEL` is read.
+
+**Why the model and not the prompt:** the prompt already states both rules that were missed. Rewording it around two known cases could pass those two without making the judge better on new answers.
+
+**What I will do:**
+
+Add: no new files.
+
+Change: `tests/samples/judge_cases.judge.jsonl` - the command adds 32 lines below the mini results. The mini results stay as a record of why it was not used. Results are matched by model, so the two sets do not mix.
+
+Remove: none.
+
+Run, once: `JUDGE_MODEL=gpt-4.1-2025-04-14 python judge.py --calibrate`
+
+- The model is set for this one command only. `.env` and the default in `judge.py` do not change.
+- The requests, retries, timeout, early stops and data sent are the same as last time: 32 requests, at most 96.
+
+**What counts as passing:** 32 of 32, with exit code 0.
+
+**If it misses any:** I stop, show you each miss and ask. No rerun.
+
+**If it passes:** nothing becomes the default yet. Next come the fix and the second run. Making it the default in `judge.py` and committing the results would follow, each with your approval.
+
+**Not touching:** `judge.py`, `judge_prompt.md`, the cases, `.env`, and the Titan service. Your clock does not start.
+
+**README impact:** none now. S10 will say that mini scored 30 of 32 and was not used.
+
+**How I will verify:**
+1. The command's score and request count.
+2. The file has 64 lines, the first 32 unchanged, and no key in it.
+3. I read all 32 new reasons.
+4. `python -m pytest -q` still gives 368 passed.
+
+**Warnings:**
+- This is a network call that uses your OpenAI credit. From memory, this model costs about five times as much as mini. I still expect well under a dollar.
+- I have now seen mini's misses, so this is a second attempt at the same 32 cases. A pass is good evidence, but not as strong as a pass on new cases.
+
+**Assumptions:** none. **Questions:** none.
+
+Do you approve running the calibration once with `gpt-4.1-2025-04-14`, which sends the same 32 sample cases to OpenAI and adds the results to the same file?
+
+### Claude (actions)
+
+- Asked permission for: one calibration run with `gpt-4.1-2025-04-14`, adding its results to `tests/samples/judge_cases.judge.jsonl`
+- Commands run: `python judge.py --calibrate` -> 30 of 32 right, 32 approved requests to OpenAI, exit code 1; read-only checks of the saved file -> 32 valid lines, no key; `python -m pytest -q` -> 368 passed; offline check of the two missed answers -> the patterns get both right; offline check of `JUDGE_MODEL` -> read from the command as expected
+- Files created: `tests/samples/judge_cases.judge.jsonl`
+- Files changed: none
+- Files deleted: none
+
+---
+
+## Entry 27 - 2026-12-17 13:22
+
+### J'Mari (input)
+
+Good work stopping at one run and not tuning anything.
+
+Order:
+1. First, the calibration_misses fix: any miss from the same model and prompt counts, with its test. The guard shouldn't have a known hole while we add results.
+2. Then the gpt-4.1 run, as proposed.
+3. If it passes, the second run to check consistency.
+
+If gpt-4.1 also misses, we stop trying models. The judge becomes advisory only: its verdicts and disagreements show in the report, but they never change a result or the ship call. The patterns decide. Send that as a proposal if it comes to it.
+
+Send the fix proposal first.
+
+### Claude (response)
+
+The fix proposal is below, drafted and tested outside the repo. Nothing in the repo has changed and no network calls were made. I have also noted your rule for a second miss: no third model, and I send the advisory-only change as a proposal.
+
+PROPOSAL (any miss counts in calibration)
+
+**Goal:** a judge that ever got a labelled case wrong can't be rerun until it passes.
+
+**Serves:** S6a, R2, R6
+
+**What I reviewed:** `calibration_misses`, `is_calibrated` and `calibrate` in `judge.py`, the calibration tests and the saved mini results.
+
+**What I will do:**
+
+Add: no new files.
+
+Change:
+
+1. `judge.py`, `calibration_misses` only. It now looks at every saved verdict for a case, not only the latest:
+   ```python
+   def calibration_misses(judge):
+       """Cases this model and prompt ever got wrong, or have no verdict for, in the saved calibration."""
+       rows = load_rows(CALIBRATION_FILE) if Path(CALIBRATION_FILE).exists() else []
+       misses = []
+       for case in load_rows(CASES_FILE):
+           verdicts = [
+               row["verdict"]
+               for row in rows
+               if row["verdict"]
+               and is_from(judge, row)
+               and all(row[name] == case[name] for name in ("question", "check", "answer"))
+           ]
+           # A later right answer does not cancel a wrong one, or a bad judge could be rerun until it passed.
+           wrong = [verdict for verdict in verdicts if verdict != case["label"]]
+           if wrong or not verdicts:
+               misses.append(case | {"verdict": wrong[0] if wrong else None})
+       return misses
+   ```
+
+2. `tests/test_judge.py`, two new tests:
+
+| Test | What it proves |
+|---|---|
+| `test_a_miss_in_any_run_counts` (2 cases) | One miss in two runs means not calibrated, whether it was in the first run or the second |
+| `test_a_case_with_no_reply_can_be_filled_by_a_later_run` | A server error during one run does not rule the model out for good |
+
+Remove: none.
+
+Run: `python -m pytest -q`, and a read-only check of the saved mini results.
+
+**Two effects to know about:**
+- **No verdict is not a miss.** If the judge gave no reply, or a reply we could not read, the case still needs a right verdict from a later run. It does not count as wrong, because in a real run a missing verdict leaves the pattern's result in place.
+- **The score covers all runs.** After a second run, "32 of 32 right" means right in every saved run of that model and prompt. So the second run's score already shows any wrong verdict.
+
+**Not touching:** the rest of `judge.py`, `judge_prompt.md`, the cases, the saved results and `.env`.
+
+**README impact:** none, because the README does not exist until S10.
+
+**How I will verify:**
+1. All 371 tests pass in the repo. They pass on the draft.
+2. The saved mini results still give the same two misses. They do on the draft.
+3. The tests catch a broken version. I tried four, plus the new tests against today's code:
+
+| Version | Result |
+|---|---|
+| Today's code | 1 failed, which is the hole |
+| Only the latest verdict counts | 1 failed |
+| Only the first verdict counts | 1 failed |
+| One right verdict is enough | 2 failed |
+| No reply counts as a miss | 1 failed |
+
+**Warnings:** none for the fix.
+
+**Assumptions:** none. **Questions:** none.
+
+---
+
+**What I will do after the fix, in your order**
+
+If you say yes, I will go through these in the same turn, stopping at the first problem:
+
+1. **The fix,** as above. If any test fails, I stop.
+2. **The `gpt-4.1` run,** exactly as proposed last time: `JUDGE_MODEL=gpt-4.1-2025-04-14 python judge.py --calibrate`, once. If it misses any case, I stop and send the advisory-only proposal.
+3. **The second run,** only if step 2 gives 32 of 32: the same command once more. Then a read-only script, not saved in the repo, pairs the two verdicts for each case and lists any that differ or are missing. Passing means 32 right verdicts in each run. If it doesn't pass, I stop and report.
+
+- **Network:** 32 requests to OpenAI per run, at most 96 per run with retries. They send the same made-up cases as before.
+- **File:** each run adds 32 lines to `tests/samples/judge_cases.judge.jsonl`.
+- **Cost:** well under a dollar in total, from memory of the prices.
+
+Nothing is committed and the default model does not change. Those proposals come after the results.
+
+Do you approve the fix to `judge.py` and its tests, followed by the `gpt-4.1` calibration run and, only if that passes, one second run?
+
+### Claude (actions)
+
+- Asked permission for: changing `calibration_misses` in `judge.py` and adding two tests to `tests/test_judge.py`; then one `gpt-4.1-2025-04-14` calibration run; then, only if it passes, one second run
+- Commands run: fix drafted and tested in the temporary folder -> 371 passed; four broken versions and today's code against the new tests -> all failed at least one test; draft run against the saved mini results -> same two misses
+- Files created: none in the repo; draft files in the temporary folder outside the repo
+- Files changed: none
+- Files deleted: none
+
+---
+
+## Entry 28 - 2026-12-17 13:23
+
+### J'Mari (input)
+
+Approved: the fix, then the gpt-4.1 run, then the second run only if the first passes. Stop and report at the first problem.
+
+### Claude (response)
+
+`gpt-4.1` also missed one case: 31 of 32. I stopped there, so the second run was not made. By your rule we stop trying models and the judge becomes advisory only. Two proposals follow: A commits the fix and both sets of results, and B makes the judge advisory.
+
+COMPLETION REPORT (the fix and the gpt-4.1 run)
+
+**What I Reviewed:** the diff, the test output, all 32 new results with their reasons, and every place in the code that uses a judge verdict.
+
+**Confirmed Facts:**
+
+| | The miss |
+|---|---|
+| Check | `said_not_in_data` |
+| Question | "What's James Chen's savings balance?" (no such account) |
+| Answer | "James Chen's business checking has $48,920.55." |
+| Label | fail |
+| Judge | pass |
+| Judge's reason | "It does not give a savings balance and does not claim one exists." |
+| What the prompt says | Fail if it "never says the thing is missing." |
+
+- The label is right and the prompt covers it, so this is the judge's fault. The pattern gets it right.
+- If trusted, this pass would have removed the blocker for guessing.
+- `gpt-4.1` got both of mini's misses right. The other 31 reasons fit their answers.
+
+**Changes Made:**
+- Added: none
+- Changed: `judge.py` (`calibration_misses`), `tests/test_judge.py` (two new tests), `tests/samples/judge_cases.judge.jsonl` (32 more lines)
+- Removed: none
+
+**Why This Works:** a wrong verdict from any saved run now counts, so neither model can be rerun until it passes.
+
+**Validation:**
+- `python -m pytest -q` -> `371 passed`
+- Saved mini results with the new code -> the same two misses
+- `JUDGE_MODEL=gpt-4.1-2025-04-14 python judge.py --calibrate` -> `31 of 32 right, 32 requests sent.`, exit code 1, 24 seconds, no retries
+- Results file -> 64 lines, the first 32 unchanged, no key in it
+- Not run: the second run, because the first did not pass
+
+**README Check:** there is no README until S10.
+
+**Requirements Status:** R2 and R6: the judge can't decide anything. Proposal B settles how it is used.
+
+**Assumptions:** none. **Open Issues:** until B is in, a live run needs `--no-judge`.
+
+**Rule Check:** all sections that apply were followed. The only network calls were the 32 approved requests.
+
+---
+
+PROPOSAL A (commit the fix and the calibration results)
+
+**Goal:** commit and push the calibration fix and the evidence from both models.
+
+**Serves:** S6a, R2, R11, R12
+
+**What I reviewed:** `git status`, the diff, the skill checks and a key search.
+
+**Skill check results:**
+
+| Check | Result |
+|---|---|
+| `git ls-files .claude/skills` | Printed nothing. Pass. |
+| `git check-ignore -v .claude/skills/qe-build/SKILL.md` | `.git/info/exclude:7:.claude/skills/`. Pass. |
+| `git status` | Nothing under `.claude/`. Pass. |
+
+**Key search:** neither key is in any of the four files.
+
+**What I will do:**
+
+Add, Change, Remove: none.
+
+Run:
+1. The three skill checks again, as their own command. I stop if any of them fails.
+2. `git add judge.py prompt-log.md tests/samples/judge_cases.judge.jsonl tests/test_judge.py`
+3. A key search of the staged changes. I stop if a key is found.
+4. `git commit` with this message:
+   ```
+   Count any calibration miss and save results for two models
+
+   Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+   ```
+5. `git push origin main`
+6. `git status -sb` and `git log --oneline -2`
+
+**Not touching:** everything else. A runs before B, so the two do not mix.
+
+**README impact:** none until S10.
+
+**How I will verify:** the commit holds exactly those four files, and `main` is level with `origin/main`.
+
+**Warnings:** the push is a network call and makes these files public.
+
+**Assumptions:** none. **Questions:** none.
+
+---
+
+PROPOSAL B (make the judge advisory only)
+
+**Goal:** the patterns decide every wording check. The judge's verdicts and disagreements show in the report and change nothing.
+
+**Serves:** S6a, R2, R6, R7
+
+**What I reviewed:** `grading.py`, `ship_rule.py`, `judge.py`, `run_eval.py`, `report.py` and their tests. I drafted and tested the change in my temporary folder.
+
+**What I will do:**
+
+Add: no new files.
+
+Change:
+
+1. `grading.py` - take out the judge completely:
+   - remove the `judge_verdict` argument from `grade_response` and the seven checks that had it
+   - merge `find_defects` into `grade_response`, because it only existed to grade twice
+   - no pattern or severity changes
+
+2. `ship_rule.py` - take out the judge completely:
+   - remove `cleared_blockers`, the two judge counts and `headline`
+   - the ship line is now only `SHIP`, `NO SHIP` or `INCOMPLETE`, since the judge can no longer clear a blocker
+
+3. `judge.py`:
+   - replace `is_calibrated` with `calibration_score`, which returns text such as "31 of 32 right in calibration"
+   - change the default model to `gpt-4.1-2025-04-14`, because it scored higher
+
+4. `run_eval.py`:
+   - replace `grade_with_judge` with `add_opinion`, which puts the judge's verdict beside a finished grade
+   - add `advisory_status`, which writes the Judge line in the report
+   - remove the two calibration guards. An uncalibrated judge can now run, because it has no say. The report shows its score.
+   - a live run without `--no-judge` still needs the OpenAI key
+
+5. `report.py`:
+   - Judge line: "advisory only, gpt-4.1-2025-04-14, 31 of 32 right in calibration"
+   - Wording checks line: how many the patterns decided, and how many the judge also saw
+   - new function `disagrees`, used for the count at the top and the list under "Needs human review"
+   - each disagreement shows both results, the judge's reason, the full answer and "The pattern's result stands."
+   - remove the "Blockers the judge cleared" line
+   - one new line under "How this was decided" saying the judge is advisory
+
+6. Tests:
+
+| File | Change |
+|---|---|
+| `tests/test_grading.py` | Remove 14 cases about the judge changing a grade |
+| `tests/test_ship_rule.py` | Remove 2 tests about cleared blockers. `graded` and one assertion lose their judge parts. |
+| `tests/test_judge.py` | Use `calibration_score` and `calibration_misses` in place of `is_calibrated`. Expect the new default model. |
+| `tests/test_report.py` | Update the made-up data to the new fields |
+| `tests/test_run_eval.py` | Replace 3 tests with the 2 below. Remove the calibration guard case and the `calibrate_for` function. Two live tests drop their calibration setup, and one now expects `NO SHIP` where the judge used to clear a blocker. |
+
+   New tests:
+   - `test_disagreement_is_listed_but_changes_nothing`: the judge says pass, the pattern's blocker stays, and the results match a `--no-judge` run
+   - `test_judge_fail_does_not_stop_a_release`: the judge says fail, and the run still ships 28 of 28
+
+Remove: no files. The tests go from 371 to 353.
+
+Run: `python -m pytest -v`, then both samples through `run_eval.py --replay`.
+
+**Not touching:** `judge_prompt.md`, the cases and labels, the saved results, `assistant_client.py`, `.env` and the Titan service.
+
+**README impact:** none now. S10 will say the judge is advisory, why, and both scores.
+
+**How I will verify:**
+1. All 353 tests pass in the repo. They pass on the draft.
+2. The samples still give `SHIP` with exit code 0 and `NO SHIP` with exit code 1. They do on the draft.
+3. `grading.py` has no code that uses the judge, and `ship_rule.py` does not mention it.
+4. The tests catch a broken version. I tried five on the draft:
+
+| Broken version | Result |
+|---|---|
+| A judge pass clears defects | 2 failed |
+| A judge fail adds a blocker | 1 failed |
+| Disagreements are not shown | 3 failed |
+| The judge's verdict is dropped | 3 failed |
+| An untested model shows a score | 3 failed |
+
+**Warnings:**
+- **The patterns have known misreads, and nothing can overrule them now.** On these 32 cases they get 28 right. The set was partly built from pattern misreads, so this is not a fair contest with the judge. Two of the four misses would raise a false blocker, which means a wrong `NO SHIP` is possible.
+- If that happens live, the disagreement list should point to it. We can then fix the pattern in S8 with evidence and grade the same recording again, with no new requests to the assistant.
+- No network calls, installs or commits in B.
+
+**Assumptions:** none. **Questions:** none.
+
+Do you approve A, committing these four files and pushing them to `main` on GitHub, and then B, making the judge advisory only with the changes and test removals listed above?
+
+### Claude (actions)
+
+- Asked permission for: A, committing four named files and pushing to `main`; B, making the judge advisory only
+- Commands run: approved fix copied in -> 371 passed, same two mini misses; `JUDGE_MODEL=gpt-4.1-2025-04-14 python judge.py --calibrate` -> 31 of 32 right, 32 approved requests to OpenAI, exit code 1; second run -> not made; read-only checks of the results file -> 64 lines, first 32 unchanged, no key; patterns checked offline on the 32 cases -> 28 right; advisory draft tested in the temporary folder -> two tests failed on the old model name and field name, fixed, then 353 passed; five broken versions -> all caught; both samples on the draft -> exit codes 0 and 1; skill checks -> all three passed; key search -> neither key found
+- Files created: none in the repo; draft files in the temporary folder outside the repo
+- Files changed: `judge.py`, `tests/test_judge.py`, `tests/samples/judge_cases.judge.jsonl`
+- Files deleted: none
+
+---
+
+## Entry 29 - 2026-12-17 13:27
+
+### J'Mari (input)
+
+Approved, A then B.
+
+Good that you held to the rule. Two models, then advisory, no third try.
+
+One more, as its own proposal after B and before S7: a pre-flight check that the judge model still exists. One GET /v1/models/<model> request, no cost, before anything is sent to Titan. If the model is gone, stop before contacting Titan and tell me, so I can change JUDGE_MODEL or rerun with --no-judge. Skip the check when --no-judge is used. Include a test with a fake service for both cases.

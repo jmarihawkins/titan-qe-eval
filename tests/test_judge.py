@@ -197,6 +197,23 @@ def test_one_miss_is_not_calibrated(judge, service, capsys):
     assert "31 of 32 right" in capsys.readouterr().out
 
 
+@pytest.mark.parametrize("run_with_miss", [1, 2])
+def test_a_miss_in_any_run_counts(judge, service, capsys, run_with_miss):
+    replies = [right_replies(), right_replies()]
+    replies[run_with_miss - 1][2] = judge_reply("pass", CASES[2]["check"])
+    service.planned = replies[0] + replies[1]
+    calibrate(judge, {})
+    assert calibrate(judge, {}) is False
+    assert not is_calibrated(judge)
+    assert "31 of 32 right" in capsys.readouterr().out.splitlines()[-1]
+
+
+def test_a_case_with_no_reply_can_be_filled_by_a_later_run(judge, service):
+    service.planned = [*right_replies()[:31], *[http_error(503) for _ in range(3)], *right_replies()]
+    assert calibrate(judge, {}) is False
+    assert calibrate(judge, {}) is True
+
+
 def test_missing_case_is_not_calibrated(judge, service):
     service.planned = [*right_replies()[:31], http_error(401)]
     assert calibrate(judge, {}) is False
