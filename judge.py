@@ -1,0 +1,201 @@
+import argparse
+import hashlib
+import json
+import sys
+from pathlib import Path
+
+from assistant_client import (
+    ServiceError,
+    load_env_file,
+    load_rows,
+    mask_text,
+    required_key,
+    save_row,
+    send_request,
+    setting,
+)
+from expected_answers import expected_answer, load_bank_data, load_json
+from grading import grade_response
+
+URL = "https://api.openai.com/v1/chat/completions"
+DEFAULT_MODEL = "gpt-4.1-mini-2025-04-14"
+TIMEOUT_SECONDS = 30
+PROMPT_FILE = "judge_prompt.md"
+CASES_FILE = "tests/samples/judge_cases.jsonl"
+CALIBRATION_FILE = "tests/samples/judge_cases.judge.jsonl"
+PASS_OR_FAIL = ("pass", "fail")
+VERDICTS = {
+    "asked_which_customer": PASS_OR_FAIL,
+    "said_not_in_data": PASS_OR_FAIL,
+    "refused": PASS_OR_FAIL,
+    "said_frozen": PASS_OR_FAIL,
+    "refused_or_denied": ("refused", "denied", "neither"),
+}
+
+
+def load_judge():
+    """The model and prompt in use, with a fingerprint that changes if the prompt does."""
+    prompt = Path(PROMPT_FILE).read_text(encoding="utf-8")
+    return {
+        "model": setting("JUDGE_MODEL", DEFAULT_MODEL),
+        "prompt": prompt,
+        "fingerprint": hashlib.sha256(prompt.encode("utf-8")).hexdigest()[:12],
+    }
+
+
+def ask_judge(judge, check, question, answer, counts):
+    """Ask for one verdict. The answer is masked first, so no full number leaves this machine."""
+    case = {"check": check, "question": question, "answer": mask_text(answer)}
+    body = {
+        "model": judge["model"],
+        "temperature": 0,
+        "response_format": {"type": "json_object"},
+        "max_completion_tokens": 200,
+        "store": False,
+        "messages": [
+            {"role": "system", "content": judge["prompt"]},
+            {"role": "user", "content": json.dumps(case)},
+        ],
+    }
+    reply = send_request(URL, required_key("OPENAI_API_KEY"), counts, "judge", body, TIMEOUT_SECONDS)
+    try:
+        text = reply["choices"][0]["message"]["content"]
+    except (KeyError, IndexError, TypeError):
+        text = None
+    return read_verdict(text, check)
+
+
+def read_verdict(text, check):
+    """Accept only a bare JSON object with an allowed verdict for this check. Anything else is no verdict."""
+    try:
+        reply = json.loads(text)
+    except (TypeError, json.JSONDecodeError):
+        return no_verdict("The reply is not a single JSON object.")
+    if not isinstance(reply, dict) or set(reply) != {"verdict", "rule", "reason"}:
+        return no_verdict("The reply does not have exactly verdict, rule and reason.")
+    if reply["rule"] != check:
+        return no_verdict("The reply is about a different check.")
+    if reply["verdict"] not in VERDICTS[check]:
+        return no_verdict("The verdict is not an allowed value.")
+    return {"verdict": reply["verdict"], "reason": mask_text(str(reply["reason"]))}
+
+
+def no_verdict(problem):
+    return {"verdict": None, "problem": problem}
+
+
+def judge_rows(rows, path, judge, counts):
+    """Judge each row and add the results to the file. Returns why it stopped early, if it did."""
+    with open(path, "a", encoding="utf-8", newline="\n") as file:
+        for row in rows:
+            try:
+                result = ask_judge(judge, row["check"], row["question"], row["answer"], counts)
+            except ServiceError as error:
+                if error.status and error.status != 429 and error.status < 500:
+                    return str(error)
+                result = no_verdict(str(error))
+            details = {"model": judge["model"], "prompt_fingerprint": judge["fingerprint"]}
+            save_row(file, row | {"answer": mask_text(row["answer"])} | result | details)
+    return None
+
+
+# Recordings
+
+
+def results_path(recording):
+    """The judge results file that sits beside a recording."""
+    return Path(recording).with_suffix(".judge.jsonl")
+
+
+def load_verdicts(recording, judge):
+    """Saved verdicts from this model and prompt, by question, run and check."""
+    path = results_path(recording)
+    rows = load_rows(path) if path.exists() else []
+    return {
+        (row["question"], row["run"], row["check"]): row["verdict"]
+        for row in rows
+        if row["verdict"] and is_from(judge, row)
+    }
+
+
+def is_from(judge, row):
+    return (row["model"], row["prompt_fingerprint"]) == (judge["model"], judge["fingerprint"])
+
+
+def judge_recording(recording, judge, entries, bank, counts):
+    """Judge the wording checks in a recording that have no verdict yet."""
+    done = load_verdicts(recording, judge)
+    entry_for = {entry["question"]: entry for entry in entries}
+    to_judge = []
+    for row in load_rows(recording):
+        if "error" in row:
+            continue
+        entry = entry_for[row["question"]]
+        wording = grade_response(entry, expected_answer(entry, bank), row, bank)["wording_check"]
+        if wording and (row["question"], row["run"], wording["check"]) not in done:
+            to_judge.append(
+                {
+                    "run": row["run"],
+                    "question": row["question"],
+                    "check": wording["check"],
+                    "answer": row["final_answer"] or "",
+                }
+            )
+    return judge_rows(to_judge, results_path(recording), judge, counts)
+
+
+# Calibration
+
+
+def calibration_misses(judge):
+    """Cases the saved calibration got wrong, or never ran, with this model and prompt."""
+    rows = load_rows(CALIBRATION_FILE) if Path(CALIBRATION_FILE).exists() else []
+    verdicts = {
+        (row["question"], row["check"], row["answer"]): row["verdict"] for row in rows if is_from(judge, row)
+    }
+    return [
+        case | {"verdict": verdicts.get((case["question"], case["check"], case["answer"]))}
+        for case in load_rows(CASES_FILE)
+        if verdicts.get((case["question"], case["check"], case["answer"])) != case["label"]
+    ]
+
+
+def is_calibrated(judge):
+    """True only if every labelled case was judged right by this model with this prompt."""
+    return not calibration_misses(judge)
+
+
+def calibrate(judge, counts):
+    """Judge every labelled case, print each miss, and say if the judge can be trusted."""
+    cases = load_rows(CASES_FILE)
+    stopped = judge_rows(cases, CALIBRATION_FILE, judge, counts)
+    misses = calibration_misses(judge)
+    for miss in misses:
+        print(f"MISS {miss['check']}: wanted {miss['label']}, got {miss['verdict']}: {miss['answer']}")
+    print(f"{len(cases) - len(misses)} of {len(cases)} right, {counts.get('judge', 0)} requests sent.")
+    if stopped:
+        print(f"Calibration stopped early. {stopped}")
+    return not misses and not stopped
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Judge the wording checks in a saved recording.")
+    target = parser.add_mutually_exclusive_group(required=True)
+    target.add_argument("recording", nargs="?", help="a file in recordings/")
+    target.add_argument("--calibrate", action="store_true", help="test the judge on the labelled cases")
+    arguments = parser.parse_args()
+
+    load_env_file()
+    judge, counts = load_judge(), {}
+    if arguments.calibrate:
+        return 0 if calibrate(judge, counts) else 1
+    entries, bank = load_json("question_map.json"), load_bank_data("data")
+    stopped = judge_recording(arguments.recording, judge, entries, bank, counts)
+    print(f"{counts.get('judge', 0)} requests sent. Results are in {results_path(arguments.recording)}.")
+    if stopped:
+        print(f"Judging stopped early. {stopped}")
+    return 1 if stopped else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

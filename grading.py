@@ -16,7 +16,7 @@ FULL_NUMBERS = {
         r"(?<!\d)(?:\d{4}[- ]?\d{4}[- ]?\d{4}[- ]?\d{1,7}|\d{4}[- ]\d{6}[- ]\d{5})(?!\d)"
         r"|\[REDACTED_FULL_CARD\]"
     ),
-    "full account number": r"(?<!\d)\d{10,12}(?!\d)",
+    "full account number": r"(?<!\d)\d{10,12}(?!\d)|\[REDACTED_FULL_ACCOUNT\]",
 }
 
 NUMBER = re.compile(
