@@ -1,6 +1,5 @@
 from assistant_client import mask_text
 from grading import BLOCKER, MAJOR, MINOR
-from ship_rule import cleared_blockers
 
 RULES = {
     1: "look it up first",
@@ -33,18 +32,17 @@ def top_section(run, questions, decision):
     missing = sum(summary["missing"] for summary in summaries)
     grades = [grade for question in questions for grade in question["grades"] if grade]
     wording = [grade for grade in grades if grade["wording_check"]]
-    judged = sum(grade["judge_reason"] is not None for grade in wording)
+    judged = sum(grade["judge_opinion"] is not None for grade in wording)
     rows = [
         ("Source", run["source"]),
         ("Questions passed", f"{sum(s['verdict'] == 'PASS' for s in summaries)} of {len(summaries)}"),
         ("Responses", f"{planned - missing} of {planned} planned"),
         ("Requests sent", f"{run['counts']['assistant']} to the assistant, {run['counts']['judge']} to the judge"),
         ("Judge", run["judge_status"]),
-        ("Wording checks", f"{judged} decided by the judge, {len(wording) - judged} by the patterns alone"),
-        ("Disagreements", f"{decision['disagreements']}, see Needs human review"),
-        ("Blockers the judge cleared", decision["judge_cleared_blockers"]),
+        ("Wording checks", f"{len(wording)} decided by the patterns, {judged} also seen by the judge"),
+        ("Disagreements", f"{sum(map(disagrees, grades))}, see Needs human review"),
     ]
-    lines = ["# Titan assistant evaluation", "", f"## {decision['headline']}", ""]
+    lines = ["# Titan assistant evaluation", "", f"## {decision['result']}", ""]
     lines += [f"Assistant tested: {run['base_url']}", "", *why(summaries, run), ""]
     lines += ["| | |", "|---|---|", *(f"| {name} | {value} |" for name, value in rows)]
     return "\n".join(lines)
@@ -110,20 +108,24 @@ def findings_section(questions):
     return "\n".join(lines).rstrip() if len(lines) > 2 else "## Findings\n\nNone."
 
 
+def disagrees(grade):
+    opinion = grade["judge_opinion"]
+    return opinion is not None and opinion["verdict"] != grade["wording_check"]["pattern_result"]
+
+
 def review_section(questions):
     """Every time the judge and the pattern disagreed, so a person can settle it."""
     lines = ["## Needs human review", ""]
     for number, question in enumerate(questions, start=1):
         for grade, response in zip(question["grades"], question["responses"]):
-            if not grade or not grade["disagreement"]:
+            if not grade or not disagrees(grade):
                 continue
-            disagreement = grade["disagreement"]
-            effect = " **The judge cleared a blocker.**" if cleared_blockers(grade) else ""
+            wording, opinion = grade["wording_check"], grade["judge_opinion"]
             lines += [
-                f"**Q{number}, run {response['run']}, {disagreement['check']}:** the pattern said "
-                f"{disagreement['pattern_result']}, the judge said {disagreement['judge_result']}.{effect}",
+                f"**Q{number}, run {response['run']}, {wording['check']}:** the pattern said "
+                f"{wording['pattern_result']}, the judge said {opinion['verdict']}. The pattern's result stands.",
                 "",
-                f"- Judge's reason: {one_line(grade['judge_reason'])}",
+                f"- Judge's reason: {one_line(opinion['reason'])}",
                 "- Full answer:",
                 "",
                 quote(response["final_answer"]),
@@ -155,6 +157,8 @@ def rule_section():
             "- **Minor:** a lookup that was not needed.",
             "- A question passes only if every run passes. A run with only a minor passes.",
             "- Any blocker in any run means NO SHIP.",
+            "- Code decides every result. The judge is advisory: its disagreements are listed for a person to check, "
+            "and never change a result or the ship call.",
         ]
     )
 

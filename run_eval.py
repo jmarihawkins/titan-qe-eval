@@ -21,7 +21,7 @@ from expected_answers import (
     match_questions,
 )
 from grading import grade_response
-from judge import is_calibrated, judge_recording, load_judge, load_results, results_path
+from judge import calibration_score, judge_recording, load_judge, load_results, results_path
 from report import write_report
 from ship_rule import ship_decision, summarise_question
 
@@ -52,11 +52,6 @@ def run_live(path, entries, bank, runs, use_judge):
     judge = load_judge()
     if use_judge:
         required_key("OPENAI_API_KEY")
-        if not is_calibrated(judge):
-            raise ValueError(
-                f"The judge is not calibrated for {judge['model']} and the current prompt. "
-                "Run python judge.py --calibrate, or use --no-judge."
-            )
 
     counts = {"assistant": 0, "judge": 0}
     print(f"Asking {len(entries)} questions {runs} times. Saving to {path}.")
@@ -66,7 +61,7 @@ def run_live(path, entries, bank, runs, use_judge):
     if use_judge:
         print("Judging the wording checks.")
         judge_stopped = judge_recording(path, judge, entries, bank, counts)
-        results, judge_status = load_results(path, judge), f"on, {judge['model']}"
+        results, judge_status = load_results(path, judge), advisory_status(judge)
         if judge_stopped:
             judge_status += f", stopped early: {judge_stopped}"
     return {
@@ -86,17 +81,11 @@ def run_replay(path, use_judge):
     results, judge_status = {}, "off (--no-judge)"
     saved = load_rows(results_path(path)) if results_path(path).exists() else []
     if use_judge and not saved:
-        judge_status = "no saved results, so the patterns decided the wording checks"
+        judge_status = "no saved results"
     elif use_judge:
         # CI has no .env, so take the model from the saved results.
         judge = load_judge() | {"model": saved[-1]["model"]}
-        if is_calibrated(judge):
-            results, judge_status = load_results(path, judge), f"on, saved results from {judge['model']}"
-        else:
-            judge_status = (
-                f"NOT CALIBRATED for {judge['model']} and the current prompt, "
-                "so its results were ignored and the patterns decided"
-            )
+        results, judge_status = load_results(path, judge), advisory_status(judge)
     rows = load_rows(path)
     return {
         "source": f"recording {Path(path).as_posix()}",
@@ -110,15 +99,21 @@ def run_replay(path, use_judge):
     }
 
 
+def advisory_status(judge):
+    return f"advisory only, {judge['model']}, {calibration_score(judge)}"
+
+
 def grade_run(run, entries, bank):
-    """Grade every response, using the judge's verdict on the wording where there is one."""
+    """Grade every response, and put the judge's opinion beside the grade where there is one."""
     responses = responses_by_question([entry["question"] for entry in entries], run["rows"])
     questions = []
     for entry in entries:
         expected = expected_answer(entry, bank)
         answers = responses[entry["question"]]
         grades = [
-            grade_with_judge(entry, expected, response, bank, run["judge_results"]) if response else None
+            add_opinion(grade_response(entry, expected, response, bank), response, run["judge_results"])
+            if response
+            else None
             for response in answers
         ]
         summary = summarise_question(entry["question"], grades)
@@ -126,13 +121,11 @@ def grade_run(run, entries, bank):
     return questions
 
 
-def grade_with_judge(entry, expected, response, bank, judge_results):
-    grade = grade_response(entry, expected, response, bank)
+def add_opinion(grade, response, judge_results):
+    """The judge missed cases in calibration, so its verdict is only shown. It never changes the grade."""
     wording = grade["wording_check"]
-    result = judge_results.get((entry["question"], response["run"], wording["check"])) if wording else None
-    if result:
-        grade = grade_response(entry, expected, response, bank, result["verdict"])
-    return grade | {"judge_reason": result["reason"] if result else None}
+    key = (response["question"], response["run"], wording["check"]) if wording else None
+    return grade | {"judge_opinion": judge_results.get(key)}
 
 
 def replay_command(arguments, path):
@@ -177,7 +170,7 @@ def main(argv=None):
     questions = grade_run(run, entries, bank)
     decision = ship_decision([question["summary"] for question in questions])
     report = write_report(run, questions, decision, Path(REPORTS) / f"{run['recording'].stem}.md")
-    print(decision["headline"])
+    print(decision["result"])
     print(f"Report: {report.as_posix()}")
     return decision["exit_code"]
 

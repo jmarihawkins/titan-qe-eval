@@ -3739,3 +3739,177 @@ Approved, A then B.
 Good that you held to the rule. Two models, then advisory, no third try.
 
 One more, as its own proposal after B and before S7: a pre-flight check that the judge model still exists. One GET /v1/models/<model> request, no cost, before anything is sent to Titan. If the model is gone, stop before contacting Titan and tell me, so I can change JUDGE_MODEL or rerun with --no-judge. Skip the check when --no-judge is used. Include a test with a fake service for both cases.
+
+### Claude (response)
+
+A is committed and pushed as `45e64be`. B is in: the judge is advisory only, and all 353 tests pass. B is not committed yet. Two proposals follow: C commits B, and D adds the pre-flight check for the judge model.
+
+COMPLETION REPORT (A and B)
+
+**What I Reviewed:** the skill checks, both diffs, the test output and the start and end of the blocked report.
+
+**Confirmed Facts:**
+- A: the commit holds exactly the four approved files, under your no-reply address. `main` is level with `origin/main`.
+- B: all ten files are identical to the tested draft.
+
+**Changes Made:**
+- Added: none
+- Changed: `grading.py`, `ship_rule.py`, `judge.py`, `run_eval.py`, `report.py` and their five test files
+- Removed: no files. 18 fewer test cases, as listed in the proposal.
+
+**Why This Works:** the grade is finished before the judge's verdict is looked at. `grading.py` and `ship_rule.py` have no code that uses the judge.
+
+**Validation:**
+- Before A: skill checks passed, and neither key was in the staged changes
+- `git push origin main` -> `87fdbf8..45e64be  main -> main`
+- `python -m pytest -v` -> `353 passed in 1.39s`
+- Passing sample -> `SHIP`, exit code 0
+- Blocked sample -> `NO SHIP`, exit code 1, with the same blockers as before: Q1, Q2, Q4 and Q22
+- Not run: anything live. The broken versions were tested on the identical draft.
+
+**README Check:** there is no README until S10.
+
+**Requirements Status:** R6 and R7: every result and the ship call now come from code alone.
+
+**Assumptions:** none. **Open Issues:** the known pattern misreads, as in the last warning.
+
+**Rule Check:** all sections that apply were followed. The only network call was the approved push.
+
+---
+
+PROPOSAL C (commit the advisory judge)
+
+**Goal:** commit and push B.
+
+**Serves:** S6a, R2, R6, R7, R11, R12
+
+**What I reviewed:** `git status`, the diff, the skill checks and a key search.
+
+**Skill check results:**
+
+| Check | Result |
+|---|---|
+| `git ls-files .claude/skills` | Printed nothing. Pass. |
+| `git check-ignore -v .claude/skills/qe-build/SKILL.md` | `.git/info/exclude:7:.claude/skills/`. Pass. |
+| `git status` | Nothing under `.claude/`. Pass. |
+
+**Key search:** neither key is in any of the 11 files.
+
+**What I will do:**
+
+Add, Change, Remove: none.
+
+Run:
+1. The three skill checks again, as their own command. I stop if any of them fails.
+2. `git add grading.py judge.py prompt-log.md report.py run_eval.py ship_rule.py tests/test_grading.py tests/test_judge.py tests/test_report.py tests/test_run_eval.py tests/test_ship_rule.py`
+3. A key search of the staged changes. I stop if a key is found.
+4. `git commit` with this message:
+   ```
+   Make the judge advisory so code decides every result
+
+   Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+   ```
+5. `git push origin main`
+6. `git status -sb` and `git log --oneline -2`
+
+**Not touching:** everything else. C runs before D, so the two do not mix.
+
+**README impact:** none until S10.
+
+**How I will verify:** the commit holds exactly those 11 files, and `main` is level with `origin/main`.
+
+**Warnings:** the push is a network call and makes these files public.
+
+**Assumptions:** none. **Questions:** none.
+
+---
+
+PROPOSAL D (check the judge model before a live run)
+
+**Goal:** a live run stops before contacting Titan if the judge model can't be used.
+
+**Serves:** S6a, S7, R1, R16
+
+**What I reviewed:** `run_live`, `judge.py`, `send_request` and the live tests. I drafted and tested the change in my temporary folder, with fake replies only.
+
+**What I will do:**
+
+Add: no new files.
+
+Change:
+
+1. `judge.py`:
+   - new function `check_model`, which sends `GET https://api.openai.com/v1/models/<model>`
+   - new setting `MODELS_URL`, and one import (`quote`) so an odd character in `JUDGE_MODEL` can't break the address
+
+2. `run_eval.py`, in `run_live` only: call `check_model` after the Titan key check and before any question is sent. It replaces the separate OpenAI key check, because it makes the same check itself.
+
+3. `tests/test_run_eval.py`:
+   - three new tests, five cases in all:
+
+| Test | What it proves |
+|---|---|
+| `test_judge_model_is_checked_before_the_assistant_is_asked` | The model is found, the check comes first, and the questions follow |
+| `test_unusable_judge_model_stops_before_the_assistant_is_asked` (404, 401, 503) | The run stops with exit code 2, nothing goes to Titan, no recording is made, and the message names both ways out |
+| `test_no_judge_skips_the_model_check` | With `--no-judge`, every request goes to the assistant |
+
+   - two existing tests start with the new model reply, and one now expects 10 judge requests instead of 9, because the check is counted
+
+Remove: none.
+
+Run: `python -m pytest -v`, then both samples through `run_eval.py --replay`.
+
+**What you will see if the model is gone:**
+```
+The run could not finish. The judge model gpt-4.1-2025-04-14 does not exist, or this key cannot use it. Nothing was sent to the assistant. Change JUDGE_MODEL, or use --no-judge.
+```
+
+**Two things beyond your request:**
+- **Other failures stop the run too.** If OpenAI rejects the key or is down, the message says the model "could not be checked", with the reason. The same two ways out apply.
+- **One request normally, at most three.** It uses the existing request code, which retries twice on 429, server errors or no reply. A 404 or 401 is never retried.
+
+Replay never makes this check, so CI still sends nothing.
+
+**Not touching:** `assistant_client.py`, `grading.py`, `ship_rule.py`, `report.py`, the prompt, the saved results and `.env`.
+
+**README impact:** none now. S10 will mention the check and `--no-judge`.
+
+**How I will verify:**
+1. All 358 tests pass in the repo. They pass on the draft.
+2. The samples still give `SHIP` with exit code 0 and `NO SHIP` with exit code 1.
+3. The tests catch a broken version. I tried five on the draft:
+
+| Broken version | Result |
+|---|---|
+| No check | 6 failed |
+| The check only warns and carries on | 3 failed |
+| The check also runs with `--no-judge` | 9 failed |
+| Only a 404 stops the run | 2 failed |
+| The check comes after the questions | 6 failed |
+
+**Warnings:**
+- No network calls, installs or commits in D. The check is first used for real in S7.
+- I understand that this request costs nothing, because it runs no model. That is from my own knowledge, not checked.
+- The check shows that the model exists, not that it will answer. If the judge fails later, the answers stay saved and the patterns have already decided the results.
+
+**Assumptions:** none. **Questions:** none.
+
+After D I will send its commit proposal. Then S7 is next, and it waits for you to write "start the clock".
+
+Do you approve C, committing these 11 files and pushing them to `main` on GitHub, and then D, adding the judge model check with its tests?
+
+### Claude (actions)
+
+- Asked permission for: C, committing 11 named files and pushing to `main`; D, adding a judge model check to live runs
+- Commands run: skill checks -> all three passed; `git add` of four named files; key search of the staged changes -> neither key found; `git commit` -> `45e64be`; `git push origin main` -> pushed (the one approved network call); advisory draft copied in -> identical; `python -m pytest -v` -> 353 passed; both samples -> exit codes 0 and 1; pre-flight draft tested in the temporary folder with fake replies -> 358 passed; five broken versions -> all caught; skill checks and key search for C -> all passed, neither key found
+- Files created: none in the repo; draft files in the temporary folder outside the repo
+- Files changed: `grading.py`, `ship_rule.py`, `judge.py`, `run_eval.py`, `report.py`, `tests/test_grading.py`, `tests/test_ship_rule.py`, `tests/test_judge.py`, `tests/test_report.py`, `tests/test_run_eval.py`
+- Files deleted: none
+
+---
+
+## Entry 30 - 2026-12-17 13:34
+
+### J'Mari (input)
+
+Approved, C then D. Then the D commit proposal.

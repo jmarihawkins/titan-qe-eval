@@ -11,12 +11,9 @@ BANK = load_bank_data(ROOT / "data")
 QUESTION_MAP = load_json(ROOT / "question_map.json")
 
 
-def graded(*severities, pattern_severities=None):
-    """A graded run with these defects, and what the pattern said if the judge disagreed."""
-    run = {"defects": [made_up_defect(severity) for severity in severities], "disagreement": None}
-    if pattern_severities is not None:
-        run["disagreement"] = {"pattern_defects": [made_up_defect(s) for s in pattern_severities]}
-    return run
+def graded(*severities):
+    """A graded run with these defects."""
+    return {"defects": [made_up_defect(severity) for severity in severities]}
 
 
 def made_up_defect(severity):
@@ -46,7 +43,7 @@ def test_passing_sample_ships():
     assert len(summaries) == 28
     assert all((s["verdict"], s["passed"], s["runs"]) == ("PASS", 2, 2) for s in summaries)
     assert all(s["reasons"] == [] for s in summaries)
-    assert ship_decision(summaries)["headline"] == "SHIP"
+    assert ship_decision(summaries)["result"] == "SHIP"
 
 
 def test_blocked_sample_does_not_ship_and_each_fault_lands_where_planted():
@@ -98,17 +95,6 @@ def test_nothing_to_grade_is_incomplete():
 
 def test_a_blocker_outranks_a_missing_run():
     assert decide(graded("blocker"), None)["result"] == "NO SHIP"
-
-
-def test_blockers_cleared_by_the_judge_are_on_the_ship_line():
-    cleared = graded(pattern_severities=["blocker"])
-    assert decide(cleared)["headline"] == "SHIP (judge cleared 1 blocker, review before release)"
-    assert decide(cleared, cleared)["headline"] == "SHIP (judge cleared 2 blockers, review before release)"
-
-
-def test_other_disagreements_are_counted_but_stay_off_the_ship_line():
-    decision = decide(graded(pattern_severities=["major"]), graded("major", pattern_severities=[]))
-    assert (decision["headline"], decision["disagreements"]) == ("SHIP", 2)
 
 
 def test_reasons_are_grouped_with_the_first_run_as_the_example():

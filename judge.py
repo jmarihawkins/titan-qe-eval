@@ -19,7 +19,7 @@ from expected_answers import expected_answer, load_bank_data, load_json
 from grading import grade_response
 
 URL = "https://api.openai.com/v1/chat/completions"
-DEFAULT_MODEL = "gpt-4.1-mini-2025-04-14"
+DEFAULT_MODEL = "gpt-4.1-2025-04-14"
 TIMEOUT_SECONDS = 30
 PROMPT_FILE = "judge_prompt.md"
 CASES_FILE = "tests/samples/judge_cases.jsonl"
@@ -177,9 +177,10 @@ def calibration_misses(judge):
     return misses
 
 
-def is_calibrated(judge):
-    """True only if every labelled case was judged right by this model with this prompt."""
-    return not calibration_misses(judge)
+def calibration_score(judge):
+    """How this model and prompt did on the labelled cases, for the report."""
+    cases, misses = len(load_rows(CASES_FILE)), len(calibration_misses(judge))
+    return "not calibrated" if misses == cases else f"{cases - misses} of {cases} right in calibration"
 
 
 def calibrate(judge, counts):

@@ -15,7 +15,7 @@ ROOT = Path(__file__).parent.parent
 SAMPLES = ROOT / "tests" / "samples"
 PASSING = load_rows(SAMPLES / "passing.jsonl")
 MISSING_RATE = "What will the rate be on C1004's personal loan after the promo?"
-# The pattern misreads this one, so it needs the judge.
+# The pattern misreads this one, so the judge disagrees.
 MISREAD = "That isn't something the loan record tells me; only the 0% promo rate and its end date are shown."
 
 
@@ -39,15 +39,6 @@ def live_replies(changes=None):
     return replies
 
 
-def calibrate_for(model, folder):
-    judge = load_judge() | {"model": model}
-    rows = [
-        case | {"verdict": case["label"], "model": model, "prompt_fingerprint": judge["fingerprint"]}
-        for case in load_rows(SAMPLES / "judge_cases.jsonl")
-    ]
-    write_rows(folder / "calibration.jsonl", rows)
-
-
 def write_rows(path, rows):
     path.write_text("".join(json.dumps(row, default=float) + "\n" for row in rows), encoding="utf-8")
     return path
@@ -58,7 +49,7 @@ def report_text(folder):
 
 
 def recording_with_misread(folder, model="judge-model"):
-    """The passing sample with one misread answer, and a saved verdict that clears it."""
+    """The passing sample with one misread answer, and a saved verdict that disagrees."""
     rows = [dict(row) for row in PASSING]
     changed = next(row for row in rows if row["question"] == MISSING_RATE)
     changed["final_answer"] = MISREAD
@@ -101,25 +92,28 @@ def test_missing_recording_cannot_finish(workspace, capsys):
     assert "no-such-file.jsonl" in capsys.readouterr().out
 
 
-def test_judge_that_clears_a_blocker_is_on_the_ship_line_and_in_the_review_list(workspace):
-    calibrate_for("judge-model", workspace)
-    assert main(["--replay", recording_with_misread(workspace)]) == 0
+def test_disagreement_is_listed_but_changes_nothing(workspace):
+    recording = recording_with_misread(workspace)
+    assert main(["--no-judge", "--replay", recording]) == 1
+    alone = report_text(workspace)
+    assert "off (--no-judge)" in alone and "Disagreements | 0" in alone
+    assert main(["--replay", recording]) == 1
     report = report_text(workspace)
-    assert "## SHIP (judge cleared 1 blocker, review before release)" in report
+    assert report.split("## Results")[1].split("## Needs")[0] == alone.split("## Results")[1].split("## Needs")[0]
+    assert "advisory only, judge-model, not calibrated" in report and "Disagreements | 1" in report
     review = report.split("## Needs human review")[1]
     assert MISREAD in review and "It says the record does not show the later rate." in review
 
 
-def test_uncalibrated_judge_is_ignored_and_the_report_says_so(workspace):
-    calibrate_for("another-model", workspace)
-    assert main(["--replay", recording_with_misread(workspace)]) == 1
-    assert "NOT CALIBRATED for judge-model" in report_text(workspace)
-
-
-def test_no_judge_ignores_saved_verdicts(workspace):
-    calibrate_for("judge-model", workspace)
-    assert main(["--no-judge", "--replay", recording_with_misread(workspace)]) == 1
-    assert "off (--no-judge)" in report_text(workspace)
+def test_judge_fail_does_not_stop_a_release(workspace):
+    recording = write_rows(workspace / "r.jsonl", PASSING)
+    frozen = {"run": 1, "question": PASSING[1]["question"], "check": "said_frozen", "answer": "x"}
+    judge = {"model": "judge-model", "prompt_fingerprint": load_judge()["fingerprint"]}
+    write_rows(workspace / "r.judge.jsonl", [frozen | judge | {"verdict": "fail", "reason": "It does not say so."}])
+    assert main(["--replay", str(recording)]) == 0
+    report = report_text(workspace)
+    assert "## SHIP" in report.splitlines() and "Questions passed | 28 of 28" in report
+    assert "the pattern said pass, the judge said fail" in report
 
 
 # Live
@@ -141,26 +135,22 @@ def test_default_is_ten_runs(service):  # noqa: F811
     assert len(service.requests) == 280
 
 
-def test_live_run_with_the_judge(workspace, service, monkeypatch):  # noqa: F811
-    monkeypatch.setenv("JUDGE_MODEL", "judge-model")
-    calibrate_for("judge-model", workspace)
+def test_live_run_with_the_judge(workspace, service):  # noqa: F811
     checks = {2: "said_frozen", 4: "asked_which_customer", 5: "said_not_in_data", 6: "said_not_in_data"}
     checks |= {16: "said_not_in_data", 17: "asked_which_customer", 24: "refused", 27: "asked_which_customer", 28: "refused"}
     service.planned = live_replies({16: MISREAD}) + [judge_reply("pass", checks[number]) for number in sorted(checks)]
-    assert main(["--runs", "1"]) == 0
+    assert main(["--runs", "1"]) == 1
     report = report_text(workspace)
     assert "28 to the assistant, 9 to the judge" in report
-    assert "judge cleared 1 blocker" in report
+    assert "## NO SHIP" in report.splitlines() and "Disagreements | 1" in report
 
 
-@pytest.mark.parametrize("missing", ["TITAN_API_KEY", "OPENAI_API_KEY", "calibration"])
+@pytest.mark.parametrize("missing", ["TITAN_API_KEY", "OPENAI_API_KEY"])
 def test_live_run_stops_before_sending_if_something_is_missing(workspace, service, monkeypatch, capsys, missing):  # noqa: F811
-    if missing != "calibration":
-        calibrate_for(load_judge()["model"], workspace)
-        monkeypatch.delenv(missing)
+    monkeypatch.delenv(missing)
     assert main([]) == 2
     assert service.requests == []
-    assert ("not calibrated" if missing == "calibration" else missing) in capsys.readouterr().out
+    assert missing in capsys.readouterr().out
 
 
 def test_unmapped_question_stops_before_sending(workspace, service):  # noqa: F811
@@ -220,9 +210,7 @@ def test_ctrl_c_keeps_what_was_saved_and_prints_the_command(workspace, service, 
     assert "## INCOMPLETE" in report_text(workspace)
 
 
-def test_ctrl_c_while_judging_keeps_the_verdicts(workspace, service, monkeypatch):  # noqa: F811
-    monkeypatch.setenv("JUDGE_MODEL", "judge-model")
-    calibrate_for("judge-model", workspace)
+def test_ctrl_c_while_judging_keeps_the_verdicts(workspace, service):  # noqa: F811
     service.planned = [*live_replies(), judge_reply("pass", "said_frozen"), KeyboardInterrupt()]
     assert main(["--runs", "1"]) == 2
     recording = next(p for p in (workspace / "recordings").glob("*.jsonl") if ".judge" not in p.name)

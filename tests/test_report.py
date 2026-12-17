@@ -12,8 +12,7 @@ def test_report_shows_tool_failures_missing_answers_and_several_lines(tmp_path):
         "defects": [],
         "notes": ["Tool failed: get_accounts"],
         "wording_check": None,
-        "disagreement": None,
-        "judge_reason": None,
+        "judge_opinion": None,
     }
     reason = defect("major", "Gave no usable answer.") | {"example_run": 1, "in_runs": 1}
     summary = {
@@ -25,8 +24,6 @@ def test_report_shows_tool_failures_missing_answers_and_several_lines(tmp_path):
         "label": "always fails",
         "counts": {"blocker": 0, "major": 1, "minor": 0},
         "reasons": [reason],
-        "disagreements": 0,
-        "judge_cleared_blockers": 0,
     }
     question = {
         "summary": summary,
@@ -40,7 +37,7 @@ def test_report_shows_tool_failures_missing_answers_and_several_lines(tmp_path):
         "counts": {"assistant": 2, "judge": 0},
         "judge_status": "off",
     }
-    decision = {"headline": "INCOMPLETE", "disagreements": 0, "judge_cleared_blockers": 0}
+    decision = {"result": "INCOMPLETE"}
     text = write_report(run, [question], decision, Path(tmp_path) / "new" / "r.md").read_text(encoding="utf-8")
     assert "- Q1, run 1: Tool failed: get_accounts" in text
     assert "Responses missing on: Q1" in text
