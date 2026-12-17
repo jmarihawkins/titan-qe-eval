@@ -11,6 +11,7 @@ from assistant_client import (
     ServiceError,
     ask,
     collect_responses,
+    get_session,
     load_env_file,
     load_rows,
     mask_row,
@@ -102,6 +103,17 @@ def test_unusable_reply_is_reported(service, reply):
     service.planned = [reply]
     with pytest.raises(ServiceError):
         ask("Q", {})
+
+
+def test_session_is_read_with_one_get_and_the_key(service):
+    service.planned = [{"minutes_left": 180}]
+    counts = {}
+    assert get_session(counts) == {"minutes_left": 180}
+    request = service.requests[0]
+    assert (request.get_method(), request.data) == ("GET", None)
+    assert request.full_url == assistant_client.DEFAULT_BASE_URL + "/session"
+    assert request.get_header("Authorization") == "Bearer fake-titan-key"
+    assert counts == {"assistant": 1}
 
 
 # Collecting and saving

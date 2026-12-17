@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 
 from assistant_client import (
+    MAX_SILENT_IN_A_ROW,
     ServiceError,
     load_env_file,
     load_rows,
@@ -86,16 +87,21 @@ def no_verdict(problem):
 
 def judge_rows(rows, path, judge, counts):
     """Judge each row and add the results to the file. Returns why it stopped early, if it did."""
+    silent = 0
     with open(path, "a", encoding="utf-8", newline="\n") as file:
         for row in rows:
             try:
                 result = ask_judge(judge, row["check"], row["question"], row["answer"], counts)
+                silent = 0
             except ServiceError as error:
                 if error.status and error.status != 429 and error.status < 500:
                     return str(error)
                 result = no_verdict(str(error))
+                silent += 1
             details = {"model": judge["model"], "prompt_fingerprint": judge["fingerprint"]}
             save_row(file, row | {"answer": mask_text(row["answer"])} | result | details)
+            if silent == MAX_SILENT_IN_A_ROW:
+                return f"{silent} checks in a row had no reply. Last one: {result['problem']}"
     return None
 
 

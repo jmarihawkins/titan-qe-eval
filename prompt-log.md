@@ -2302,3 +2302,336 @@ Start S6 with one small proposal covering:
 Commit and push S5 now as proposed.
 
 On the model: once I've added my OpenAI key, propose one read-only call to list the models my account can use. Pick a current dated model that supports temperature 0 and JSON mode, and set it as the default before calibration.
+
+### Claude (response)
+
+S5 is committed and pushed to `main` as `f706457`.
+
+You're right about unlisted changes. From now on a proposal will list every function, setting and request field I plan to add, and I will stop and ask if I need anything else. The proposal below shows the exact code.
+
+COMPLETION REPORT
+
+**What I Reviewed:** the three skill checks (all passed before the commit), the staged changes and the new commit.
+
+**Confirmed Facts:** the commit holds exactly the seven approved files, under your no-reply address. `main` and `origin/main` match.
+
+**Changes Made:** no file changes. One commit, one push.
+
+**Why This Works:** the files were staged by name.
+
+**Validation:**
+- `python -m pytest -q` before the commit -> `337 passed`
+- Titan key -> not in the staged changes. `OPENAI_API_KEY` has no value in `.env` yet.
+- `git push origin main` -> `70b2eaf..f706457  main -> main`
+
+**README Check:** there is no README until S10.
+
+**Requirements Status:** no change since the S5 report.
+
+**Assumptions:** none.
+
+**Open Issues:** the session function is in this commit without a test. The proposal below adds one.
+
+**Rule Check:** all sections that apply were followed.
+
+---
+
+PROPOSAL (S6, first part)
+
+**Goal:** stop judging during an outage, and test the session function.
+
+**Serves:** S6, S7, R14
+
+**What I reviewed:** `judge.py`, `assistant_client.py` and their tests.
+
+**What I will do:**
+
+Add: none. Remove: none.
+
+Change:
+
+1. `judge.py`, two edits:
+   - Import `MAX_SILENT_IN_A_ROW` from `assistant_client.py`, so both services share one limit.
+   - `judge_rows` becomes:
+     ```python
+     def judge_rows(rows, path, judge, counts):
+         """Judge each row and add the results to the file. Returns why it stopped early, if it did."""
+         silent = 0
+         with open(path, "a", encoding="utf-8", newline="\n") as file:
+             for row in rows:
+                 try:
+                     result = ask_judge(judge, row["check"], row["question"], row["answer"], counts)
+                     silent = 0
+                 except ServiceError as error:
+                     if error.status and error.status != 429 and error.status < 500:
+                         return str(error)
+                     result = no_verdict(str(error))
+                     silent += 1
+                 details = {"model": judge["model"], "prompt_fingerprint": judge["fingerprint"]}
+                 save_row(file, row | {"answer": mask_text(row["answer"])} | result | details)
+                 if silent == MAX_SILENT_IN_A_ROW:
+                     return f"{silent} checks in a row had no reply. Last one: {result['problem']}"
+         return None
+     ```
+2. `tests/test_judge.py` - two new tests.
+3. `tests/test_assistant_client.py` - add `get_session` to the import, and one new test.
+
+Run: `python -m pytest -v`, and the tests on broken copies in my temporary folder outside the repo.
+
+### How the limit behaves
+
+- It counts checks that failed after all retries. The third one in a row stops judging.
+- Any reply resets the count, even an invalid one, because the service is answering.
+- The three failed checks are saved as "no verdict". Running `python judge.py recordings/<name>.jsonl` later fills them and the rest.
+- Calibration uses the same function, so it stops the same way and counts as not calibrated.
+- With every request timing out, the longest wait falls from about 3 hours to about 5 minutes.
+
+### Tests
+
+| Test | What it proves |
+|---|---|
+| Five checks with the service down | Judging stops after the third, with 9 requests sent and 3 "no verdict" lines saved |
+| Two failures, a reply, two failures, a reply | A reply resets the count, so judging finishes |
+| `get_session` with a fake service | It sends one `GET` to `/session` with the key in the header and no body, counts the request, and returns the reply |
+
+**Not touching:** `assistant_client.py` itself, because the limit and the session function are already there. `judge_prompt.md`, `grading.py` and `ship_rule.py` stay as they are.
+
+**README impact:** none, because the README does not exist until S10.
+
+**How I will verify:**
+1. All tests pass, including the existing 337.
+2. Three broken copies each fail one of the new tests: no judge limit, a count that never resets, and a session function that calls `/ask`.
+
+**Warnings:** no network calls, installs or commits.
+
+**Assumptions:** none.
+
+**Questions:** none.
+
+### What comes after this
+
+1. The rest of S6: the run command and the report, as its own proposal.
+2. The model list call, once your OpenAI key is in `.env`. One thing to know now: I expect that list to show model names but not whether each supports temperature 0 or JSON mode. If so, I will say what I could not confirm and how calibration would show it.
+
+Do you approve this proposal to change `judge.py` as shown and add the three tests?
+
+### Claude (actions)
+
+- Asked permission for: the judge outage limit and three tests
+- Commands run: skill checks -> all three passed, shown before the commit; `python -m pytest -q` -> 337 passed; variable names in `.env` that have a value -> `TITAN_API_KEY` only; `git add` of seven named files; key search -> Titan key not found; `git commit` -> `f706457`; `git push origin main` -> pushed (one approved network call); `git status -sb` -> level with `origin/main`; `grep` and `sed` on `judge.py`, `assistant_client.py` and their tests -> read for the proposal
+- Files created: none
+- Files changed: none
+- Files deleted: none
+
+---
+
+## Entry 20 - 2026-12-17 13:01
+
+### J'Mari (input)
+
+Approved.
+
+On the model list: that's fine. If it only shows names, pick the newest dated non-reasoning model in a family you know supports JSON mode, and say which one you picked and why. Calibration will settle it.
+
+After this, send the rest of S6.
+
+### Claude (response)
+
+The first part of S6 is done, and all 340 tests pass. Below are its report, a proposal to commit it, and the proposal for the rest of S6. I suggest committing first, because both parts change `judge.py`.
+
+COMPLETION REPORT (S6, first part)
+
+**What I Reviewed:** `judge.py`, `assistant_client.py`, their tests and git state.
+
+**Confirmed Facts:** judging stops after 3 checks in a row with no reply, and any reply resets the count.
+
+**Changes Made:**
+- Added: none
+- Changed:
+  - `judge.py` - exactly the code in the proposal
+  - `tests/test_judge.py` - two tests
+  - `tests/test_assistant_client.py` - one test for `get_session`, and its import
+- Removed: none
+
+**Why This Works:** both services now share one limit, and the session function has a test.
+
+**Validation:**
+- `python -m pytest -v` -> `340 passed in 0.56s`
+- Broken copies outside the repo: no limit, a count that never resets, and a session call to `/ask` each failed 1 test. The control passed.
+
+**README Check:** there is no README until S10.
+
+**Requirements Status:** R14: still partly met, until the run command exists.
+
+**Assumptions:** none. **Open Issues:** none.
+
+**Rule Check:** all sections that apply were followed. Nothing was added beyond the proposal.
+
+---
+
+PROPOSAL 1: commit the first part
+
+**Goal:** commit and push the judge outage limit and the session test.
+
+**Serves:** S6, R11, R14
+
+**What I reviewed:** git state, the author email, and a key search of the files to be committed.
+
+| Skill check, run just now | Result | Pass? |
+|---|---|---|
+| `git ls-files .claude/skills` | Printed nothing | Yes |
+| `git check-ignore -v .claude/skills/qe-build/SKILL.md` | `.git/info/exclude:7:.claude/skills/` | Yes |
+| `git status` | Nothing under `.claude/` | Yes |
+
+Also checked: 340 tests pass, the Titan key is in none of the files, `OPENAI_API_KEY` has no value yet, and the author is your no-reply address.
+
+**What I will do:** add, change or remove no files. Run, in this order:
+1. The three skill checks and the tests again, as their own command. Stop if any result fails or is missing.
+2. `git add judge.py tests/test_judge.py tests/test_assistant_client.py prompt-log.md`
+3. Search the staged changes for both keys. Stop if either is found.
+4. `git commit` with the message `Stop judging during an outage and test the session call`, plus the Co-Authored-By line.
+5. `git push origin main`
+
+**Not touching:** ignored files. **README impact:** none.
+
+**How I will verify:** the commit lists exactly those four files, and `main` is level with `origin/main`.
+
+**Warnings:** the push is a network call to GitHub and publishes the prompt log, one reply behind.
+
+**Assumptions:** none. **Questions:** none.
+
+---
+
+PROPOSAL 2: the rest of S6
+
+**Goal:** run everything with one command and write the report.
+
+**Serves:** S6, R1, R2, R4, R5, R7, R10, R14
+
+**What I reviewed:** every Python file in the repo, the samples and your decisions so far. I also drafted the code and tests in my temporary folder, outside the repo, so this list comes from code that runs. With the draft, all 359 tests pass. If approved, I will copy in that draft as it is, and nothing else.
+
+**What I will do:**
+
+Add:
+
+1. `run_eval.py` (157 lines)
+
+| Function | What it does |
+|---|---|
+| `read_arguments` | Reads `--runs`, `--data`, `--questions`, `--replay` and `--no-judge`. Rejects `--runs` below 1, or together with `--replay`. |
+| `run_live` | Checks keys and calibration, asks the questions, saves them, then runs the judge |
+| `run_replay` | Reads a recording and its saved judge results. Sends nothing. |
+| `grade_run` | Grades every response and sums up each question |
+| `grade_with_judge` | Grades one response, using the saved verdict if there is one |
+| `main` | Runs the steps, writes the report, prints the ship line and returns the exit code |
+
+   It has two settings: `RECORDINGS = "recordings"` and `REPORTS = "reports"`.
+
+2. `report.py` (166 lines)
+
+| Function | What it writes |
+|---|---|
+| `write_report` | Puts the sections together and saves the file |
+| `top_section` | Ship line, reasons, source, counts and judge status |
+| `why` | The blocking, failed and missing questions, and why a run stopped early |
+| `numbers_of` | A list such as "Q1, Q4" |
+| `results_table` | One row per question |
+| `findings_section` | Each different defect, with expected, actual and one full answer |
+| `review_section` | Every disagreement, with both verdicts, the judge's reason and the full answer |
+| `notes_section` | Tool failures, if any |
+| `rule_section` | The severity and ship rules in five lines |
+| `one_line`, `quote` | Format text, and mask any full number in it |
+
+   It has one table, `RULES`, with a short name for each of the six rules.
+
+3. `tests/test_run_eval.py` (192 lines, 18 tests) and `tests/test_report.py` (47 lines, 1 test)
+
+Change:
+- `judge.py` - a new function, `load_results`, returns each saved result with its reason, because the report needs the reason. `load_verdicts` now calls it and gives the same answers as before.
+- `.gitignore` - add `reports/`.
+
+Remove: none.
+
+Run: `python -m pytest -v`, then both samples through the real command, which writes `reports/passing.md` and `reports/blocked.md`.
+
+### How it behaves
+
+- **Before sending anything,** it works out all 28 expected answers and checks the keys, the mapping and the calibration. Any problem stops it with exit code 2.
+- **Report name:** it matches the recording, for example `reports/2026-12-18_090507.md`. Grading the same recording again replaces that report. Recordings are never replaced.
+- **Replay uses the model named in the saved judge results**, not `JUDGE_MODEL`. CI has no `.env`, so otherwise it could look for the wrong model and ignore good results. The calibration check still applies.
+- **If time runs out partway,** the responses already saved are still judged and graded.
+
+### Top of the report for the blocked sample
+
+```
+## NO SHIP
+
+- Blockers on: Q1, Q2, Q4, Q22. Any blocker in any run means no ship.
+- Failed without a blocker: Q23. These are reported but do not stop a release.
+
+Source                      recording tests/samples/blocked.jsonl
+Questions passed            23 of 28
+Responses                   56 of 56 planned
+Requests sent               0 to the assistant, 0 to the judge
+Judge                       no saved results, so the patterns decided the wording checks
+Wording checks              0 decided by the judge, 19 by the patterns alone
+Disagreements               0, see Needs human review
+Blockers the judge cleared  0
+```
+
+In the file, the second part is a table.
+
+### Tests
+
+| Area | What is tested |
+|---|---|
+| Exit codes | Passing sample 0, blocked sample 1, cut-short recording 2, missing file 2 |
+| Replay | Sends nothing, and gives the same results as the live run it came from |
+| Live | Default is 280 requests; questions and judge are both counted |
+| Stops before sending | Missing Titan key, missing OpenAI key, uncalibrated judge, unmapped question |
+| Judge | A cleared blocker is on the ship line and in the review list; an uncalibrated judge is ignored and the report says so; `--no-judge` ignores saved verdicts |
+| Time up | 403 partway gives `INCOMPLETE`, with the reason |
+| Masking | A full SSN in an answer never reaches the report |
+| Report details | Tool failures, missing responses and answers of several lines are shown |
+| Arguments | Bad `--runs` values are rejected |
+
+**Not touching:** `assistant_client.py`, `grading.py`, `ship_rule.py`, `expected_answers.py`, the samples and `.env`.
+
+**README impact:** none, because the README does not exist until S10.
+
+**How I will verify:**
+1. All 359 tests pass in the repo.
+2. Both samples give the right exit code, and I read both reports.
+3. I confirm the files match the draft exactly. In the draft, seven broken copies each failed at least one test: always exit 0, uncalibrated verdicts used, live calibration check off, verdicts dropped, report not masked, review section missing, and replay calling the judge.
+
+**Warnings:**
+- No network calls, installs or commits.
+- If the live assistant returns tool calls in a shape I have not seen, grading could stop with an error after the recording is saved. Nothing would be lost, because replay can grade it once fixed.
+
+**Assumptions:** none. **Questions:** none.
+
+Do you approve Proposal 1 (commit these four files and push them to `main` on GitHub), and Proposal 2 (add the run command and report)?
+
+### Claude (actions)
+
+- Asked permission for: Proposal 1, committing four files and pushing to `origin main`; Proposal 2, adding `run_eval.py`, `report.py` and their tests, and changing `judge.py` and `.gitignore`
+- Commands run: `python -m pytest` -> 340 passed; pytest on a control and three broken copies outside the repo -> control passed, every broken copy failed; draft of the rest of S6 in the temporary folder outside the repo -> one draft test failed because its test data missed Q28, fixed, then 359 passed; seven broken copies of the draft -> all failed; skill checks -> all three passed; search for the Titan key -> not found. No network calls.
+- Files created: none in the repo; draft files and test copies in the temporary folder outside the repo
+- Files changed: `judge.py`, `tests/test_judge.py`, `tests/test_assistant_client.py`
+- Files deleted: none
+
+---
+
+## Entry 21 - 2026-12-17 13:06
+
+### J'Mari (input)
+
+Proposal 1: approved.
+
+Proposal 2: close, but add three things and send it back with them listed:
+
+1. Progress while it runs. One line per response, like "Q7 run 3/10: ok" or "Q7 run 3/10: no response". No answer text, so nothing sensitive goes to the screen. A live run takes a while and I need to see it's moving.
+2. Ctrl+C. Stop cleanly, keep everything saved, and print the exact command to grade what was saved.
+3. On live runs, put the assistant's base URL at the top of the report, so it's clear which version was tested. That matters in the interview when they point it at a different one.
+
+Everything else is approved as written.

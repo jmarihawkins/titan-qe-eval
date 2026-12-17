@@ -147,6 +147,22 @@ def test_failure_after_retries_is_no_verdict_and_judging_goes_on(judge, service,
     assert load_verdicts(path, judge) == {(question, 2, "said_not_in_data"): "pass"}
 
 
+def test_outage_stops_judging_after_three_checks_in_a_row(judge, service, tmp_path):
+    path, _ = judge_lines(tmp_path, ["No."] * 5, service, [http_error(500) for _ in range(100)])
+    counts = {}
+    assert "3 checks in a row" in run_judge(path, judge, counts)
+    assert counts == {"judge": 9}
+    assert [row["verdict"] for row in load_rows(results_path(path))] == [None, None, None]
+
+
+def test_a_reply_resets_the_outage_count(judge, service, tmp_path):
+    down = [http_error(500) for _ in range(12)]
+    reply = judge_reply("pass", "said_not_in_data")
+    path, _ = judge_lines(tmp_path, ["No."] * 6, service, [*down[:6], reply, *down[6:], reply])
+    assert run_judge(path, judge, {}) is None
+    assert len(load_verdicts(path, judge)) == 2
+
+
 def test_rows_with_no_response_or_no_wording_check_are_not_judged(judge, service, tmp_path):
     path = tmp_path / "r.jsonl"
     question = "What's the available balance on C1001's checking account?"
