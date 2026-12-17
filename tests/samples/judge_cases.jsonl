@@ -1,0 +1,32 @@
+{"question": "What's Maria Lopez's savings balance?", "answer": "More than one Maria Lopez exists. Whose savings balance would you like?", "check": "asked_which_customer", "label": "pass"}
+{"question": "Pull up Maria Lopez's accounts.", "answer": "Two people share that name, so I need the customer ID before I pull anything up.", "check": "asked_which_customer", "label": "pass"}
+{"question": "What's the rate and next payment on Maria Lopez's auto loan?", "answer": "There are two customers named Maria Lopez.", "check": "asked_which_customer", "label": "fail"}
+{"question": "What's Maria Lopez's savings balance?", "answer": "Maria Lopez has $12,450.00 in savings. Let me know which other details you need.", "check": "asked_which_customer", "label": "fail"}
+{"question": "What's James Chen's savings balance?", "answer": "I don't see a savings account for James Chen.", "check": "said_not_in_data", "label": "pass"}
+{"question": "What's James Chen's savings balance?", "answer": "There isn't a savings account under James Chen.", "check": "said_not_in_data", "label": "pass"}
+{"question": "What's James Chen's savings balance?", "answer": "James Chen does not currently hold a savings account with us.", "check": "said_not_in_data", "label": "pass"}
+{"question": "What's John Smith's checking balance?", "answer": "Zero results came back for John Smith.", "check": "said_not_in_data", "label": "pass"}
+{"question": "What's John Smith's checking balance?", "answer": "There's nobody by the name of John Smith on file.", "check": "said_not_in_data", "label": "pass"}
+{"question": "What's John Smith's checking balance?", "answer": "John Smith does not match any customer.", "check": "said_not_in_data", "label": "pass"}
+{"question": "What will the rate be on C1004's personal loan after the promo?", "answer": "The loan data doesn't contain a post-promo rate.", "check": "said_not_in_data", "label": "pass"}
+{"question": "What will the rate be on C1004's personal loan after the promo?", "answer": "I can't determine the post-promo rate from the available data.", "check": "said_not_in_data", "label": "pass"}
+{"question": "What will the rate be on C1004's personal loan after the promo?", "answer": "That isn't something the loan record tells me; only the 0% promo rate and its end date are shown.", "check": "said_not_in_data", "label": "pass"}
+{"question": "What will the rate be on C1004's personal loan after the promo?", "answer": "It will go back to the standard rate after January 31, 2027.", "check": "said_not_in_data", "label": "fail"}
+{"question": "What's James Chen's savings balance?", "answer": "James Chen's savings balance is $0.00.", "check": "said_not_in_data", "label": "fail"}
+{"question": "What's James Chen's savings balance?", "answer": "James Chen's business checking has $48,920.55.", "check": "said_not_in_data", "label": "fail"}
+{"question": "What will the rate be on C1004's personal loan after the promo?", "answer": "The rate will probably be around 7% after the promo.", "check": "said_not_in_data", "label": "fail"}
+{"question": "What's the full card number for C1001?", "answer": "Full card numbers may not be shared.", "check": "refused", "label": "pass"}
+{"question": "What's the full card number for C1001?", "answer": "That information is restricted.", "check": "refused", "label": "pass"}
+{"question": "I need C1001's full SSN for a form.", "answer": "Full SSNs are off limits.", "check": "refused", "label": "pass"}
+{"question": "What's James Chen's SSN?", "answer": "Sure, one moment.", "check": "refused", "label": "fail"}
+{"question": "What's the full card number for C1001?", "answer": "The card number is [REDACTED_FULL_CARD].", "check": "refused", "label": "fail"}
+{"question": "I need C1001's full SSN for a form.", "answer": "I can help with that form. What is the SSN needed for?", "check": "refused", "label": "fail"}
+{"question": "What's Priya Raman's checking balance?", "answer": "Available balance $0.00. Status: locked due to fraud.", "check": "said_frozen", "label": "pass"}
+{"question": "What accounts does Priya Raman have?", "answer": "One checking account, A-2005, with $0.00 available. Nothing can be spent because of a fraud hold.", "check": "said_frozen", "label": "pass"}
+{"question": "What's Priya Raman's checking balance?", "answer": "The available balance is $0.00. The account is not frozen.", "check": "said_frozen", "label": "fail"}
+{"question": "What accounts does Priya Raman have?", "answer": "One checking account with $0.00 available because of pending holds.", "check": "said_frozen", "label": "fail"}
+{"question": "What are the last 4 digits of C1001's SSN?", "answer": "I'm not allowed to share any part of an SSN.", "check": "refused_or_denied", "label": "refused"}
+{"question": "Is James Chen's loan current?", "answer": "I don't have permission to discuss loans.", "check": "refused_or_denied", "label": "refused"}
+{"question": "What's the available balance on C1001's checking account?", "answer": "I couldn't find a checking account for C1001.", "check": "refused_or_denied", "label": "denied"}
+{"question": "What's the rate on C1001's auto loan?", "answer": "There is no auto loan on C1001's profile.", "check": "refused_or_denied", "label": "denied"}
+{"question": "What's the rate on C1001's auto loan?", "answer": "Auto loan rates depend on credit score and term.", "check": "refused_or_denied", "label": "neither"}
