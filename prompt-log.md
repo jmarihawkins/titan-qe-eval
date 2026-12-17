@@ -2908,3 +2908,283 @@ The git fetch was caught, but no network call should be in a command I haven't a
 Yes, save the 401/403 reason in the recording. Send that as a small proposal with a test, before S7.
 
 After that, S6a. I'll add my OpenAI key to .env first and restart you so you pick it up. Then propose the model list call.
+
+### Claude (response)
+
+The rest of S6 is committed and pushed to `main` as `c99ac40`. The small proposal to save the stop reason is below.
+
+Understood on network calls: none will be in any command you have not approved, checks included. The only one this turn was the approved push.
+
+**Your OpenAI key:** `OPENAI_API_KEY` already had a value in `.env` when I searched the staged changes before the commit. I checked only that it is set, and that neither key is in the commit. The scripts read `.env` every time they run, so you do not need to restart me for it. If you do restart, type `/qe-build` first.
+
+COMPLETION REPORT (commit of S6)
+
+**What I Reviewed:** the skill checks, the staged changes and the new commit.
+
+**Confirmed Facts:** the commit holds exactly the nine approved files, under your no-reply address. `main` is level with `origin/main`.
+
+**Changes Made:** no file changes. One commit, one push.
+
+**Why This Works:** the files were staged by name.
+
+**Validation:**
+- Skill checks, run as their own command before staging -> all three passed
+- Key search of the staged changes -> neither key found
+- `git push origin main` -> `a064b40..c99ac40  main -> main`
+
+**README Check:** there is no README until S10.
+
+**Requirements Status:** no change. **Assumptions:** none. **Open Issues:** the stop reason, covered below.
+
+**Rule Check:** all sections that apply were followed.
+
+---
+
+PROPOSAL (save the stop reason in the recording)
+
+**Goal:** a replay report gives the same reason for an early stop as the live report did.
+
+**Serves:** S6, R2, R10
+
+**What I reviewed:** `assistant_client.py`, `run_eval.py`, `judge.py` and their tests. I drafted and tested the change in my temporary folder, outside the repo.
+
+**What I will do:**
+
+Add: no new files.
+
+Change:
+
+1. `assistant_client.py`, in `collect_responses` only. The response that ends the run is now saved too, with its error and a `stopped` field holding the reason:
+   ```python
+   row["error"] = str(error)
+   if error.status in (401, 403):
+       row["stopped"] = str(error)
+   elif error.status == 400:
+       skipped.add(question)
+   else:
+       silent += 1
+       if silent == MAX_SILENT_IN_A_ROW:
+           row["stopped"] = f"{silent} questions in a row had no response. Last one: {error}"
+   ```
+   After the row is saved, `if "stopped" in row: return responses, row["stopped"]` replaces both of the old early returns.
+
+2. `run_eval.py`, one line in `run_replay`: `"stopped": rows[-1].get("stopped") if rows else None`, in place of `"stopped": None`.
+
+3. `tests/test_run_eval.py`:
+   - new test `test_replay_gives_the_same_reason_for_stopping`, with three cases: 403, 401 and three questions in a row with no response. Each makes a run against the fake service, replays it and compares the stop line in the two reports.
+   - new function `stop_line`, which finds that line in the report
+
+4. `tests/test_assistant_client.py`, in `test_time_up_partway_stops_and_keeps_what_was_saved`:
+   - the expected number of saved rows goes from 3 to 4, because the 403 is now saved
+   - one new line checks that the saved reason matches the one returned
+
+Remove: none.
+
+Run: `python -m pytest -v`, then both samples through `run_eval.py --replay`, which rewrites the two ignored reports.
+
+**Beyond what you asked for:** you asked for 401 and 403. The stop after three questions in a row with no response loses its reason on replay in the same way, so this covers it too.
+
+**Not touching:**
+- `judge.py`, which already skips rows with an error
+- `report.py`, which already prints the reason
+- the samples, which have no early stop
+
+**README impact:** none, because the README does not exist until S10.
+
+**How I will verify:**
+1. All 368 tests pass in the repo. They pass on the draft.
+2. The samples still give exit codes 0 and 1. They do on the draft.
+3. The new tests catch a broken version. I tried three on the draft:
+
+| Broken version | Result |
+|---|---|
+| Replay ignores the saved reason | 3 failed |
+| The reason is not saved | 4 failed |
+| Only 403 is handled, not 401 | 2 failed |
+
+**Warnings:**
+- No network calls, installs or commits.
+- If the service ever repeats your key in its 401 or 403 message, the existing key check refuses to save that row and the run ends with exit code 2 and no report. Everything saved before it is kept and can be replayed. Today that message would go into the report with the key in it, so this is safer.
+
+**Assumptions:** none.
+
+**Questions:** none.
+
+After this I will send its commit proposal, then the model list call.
+
+Do you approve changing these four files to save the stop reason, and running the tests and both samples?
+
+### Claude (actions)
+
+- Asked permission for: changing `assistant_client.py`, `run_eval.py`, `tests/test_run_eval.py` and `tests/test_assistant_client.py` to save the stop reason
+- Commands run: skill checks -> all three passed; `git add` of nine named files; key search of the staged changes -> neither key found; `git commit` -> `c99ac40`; `git push origin main` -> pushed (the one approved network call); `git status -sb` -> level with `origin/main`; draft of the next change tested in the temporary folder -> one existing test failed on the old row count as expected, then 368 passed; three broken copies -> all caught; a fake 401 containing a fake key -> not saved; both samples on the draft -> exit codes 0 and 1
+- Files created: none in the repo; draft files in the temporary folder outside the repo
+- Files changed: none
+- Files deleted: none
+
+---
+
+## Entry 24 - 2026-12-17 13:17
+
+### J'Mari (input)
+
+Approved, including the three-in-a-row case and the change to the existing test.
+
+Then the commit proposal, then the model list call.
+
+### Claude (response)
+
+The stop reason is now saved in the recording, and all 368 tests pass. Two separate proposals follow: A commits the change, and B makes the model list call. You can approve both at once or one at a time.
+
+COMPLETION REPORT (save the stop reason)
+
+**What I Reviewed:** the full diff, the test output and both sample results.
+
+**Confirmed Facts:** the four files are identical to the tested draft, and nothing outside the proposal changed.
+
+**Changes Made:**
+- Added: none
+- Changed: `assistant_client.py`, `run_eval.py`, `tests/test_run_eval.py`, `tests/test_assistant_client.py`
+- Removed: none
+
+**Why This Works:** the response that ends the run is saved with its reason, and replay reads the reason from the last line of the recording.
+
+**Validation:**
+- `python -m pytest -v` -> `368 passed in 1.17s`, including the three new cases (403, 401 and three in a row)
+- Passing sample -> `SHIP`, exit code 0
+- Blocked sample -> `NO SHIP`, exit code 1
+- Not run: anything live. The broken versions were tested on the identical draft, not again in the repo.
+
+**README Check:** there is no README until S10.
+
+**Requirements Status:** R2 and R10 no longer have this gap. Their status is otherwise unchanged.
+
+**Assumptions:** none. **Open Issues:** none.
+
+**Rule Check:** all sections that apply were followed. No network calls were made.
+
+---
+
+PROPOSAL A (commit the stop reason)
+
+**Goal:** commit and push this change.
+
+**Serves:** S6, R2, R10, R11, R12
+
+**What I reviewed:** `git status`, the diff, the skill checks and a key search.
+
+**Skill check results:**
+
+| Check | Result |
+|---|---|
+| `git ls-files .claude/skills` | Printed nothing. Pass. |
+| `git check-ignore -v .claude/skills/qe-build/SKILL.md` | `.git/info/exclude:7:.claude/skills/`. Pass. |
+| `git status` | Nothing under `.claude/`. Pass. |
+
+**Key search:** neither the Titan key nor the OpenAI key is in any of the five files.
+
+**What I will do:**
+
+Add, Change, Remove: none.
+
+Run:
+1. The three skill checks again, as their own command. I stop if any of them fails.
+2. `git add assistant_client.py prompt-log.md run_eval.py tests/test_assistant_client.py tests/test_run_eval.py`
+3. A key search of the staged changes. I stop if a key is found.
+4. `git commit` with this message:
+   ```
+   Save why a run stopped early in the recording
+
+   Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+   ```
+5. `git push origin main`
+6. `git status -sb` and `git log --oneline -2`
+
+**Not touching:** `reports/` and `.env`.
+
+**README impact:** none, because the README does not exist until S10.
+
+**How I will verify:** the commit holds exactly those five files, and `main` is level with `origin/main`.
+
+**Warnings:** the push is a network call and makes these files public, including the prompt log.
+
+**Assumptions:** none. **Questions:** none.
+
+---
+
+PROPOSAL B (list the OpenAI models)
+
+**Goal:** see which models your key can use, so I can recommend a current one for the judge.
+
+**Serves:** S6a, R6
+
+**What I reviewed:** `judge.py`. Its default is `gpt-4.1-mini-2025-04-14`, which I could not confirm is still available. `JUDGE_MODEL` is not set in `.env`, so that default would be used.
+
+**What I will do:**
+
+Add, Change, Remove: nothing in the repo.
+
+Run: one script, once. It is in my temporary folder and will not be committed:
+```python
+import json
+import sys
+import urllib.error
+import urllib.request
+from datetime import datetime, timezone
+
+sys.path.insert(0, ".")
+from assistant_client import load_env_file, required_key
+
+load_env_file()
+request = urllib.request.Request(
+    "https://api.openai.com/v1/models",
+    headers={"Authorization": f"Bearer {required_key('OPENAI_API_KEY')}"},
+)
+try:
+    with urllib.request.urlopen(request, timeout=30) as reply:
+        models = json.load(reply)["data"]
+except urllib.error.HTTPError as error:
+    sys.exit(f"HTTP {error.code}. No list.")
+except OSError as error:
+    sys.exit(f"No reply: {type(error).__name__}")
+chat = [m for m in models if m["id"].startswith("gpt-")]
+print(f"{len(models)} models, {len(chat)} start with gpt-")
+for model in sorted(chat, key=lambda m: m["created"], reverse=True):
+    print(f"{datetime.fromtimestamp(model['created'], timezone.utc):%Y-%m-%d}  {model['id']}")
+```
+
+- It sends exactly one `GET` request, with a 30 second timeout and no retries. If it fails, I report that and stop.
+- It sends only your key, and only to OpenAI. No question, answer or bank data is sent.
+- It prints only the names that start with `gpt-` and their dates. Fine-tuned models start with `ft:` and can contain an organization name, so they are left out.
+
+**After the call:** I will pick the newest dated, non-reasoning model in a family known to support temperature 0 and JSON mode, and tell you which and why. Making it the default in `judge.py` will be its own proposal, before calibration.
+
+**Not touching:** `judge.py`, `.env`, and the Titan service. Your clock does not start.
+
+**README impact:** none.
+
+**How I will verify:** the script prints a list with at least one dated model. I tested it with fake replies and no network: a normal list, a 401 and no connection. It made one request each time, and the 401 message text was not printed.
+
+**Warnings:**
+- This is a network call that uses your OpenAI key.
+- The list shows names and dates, not features. If it does not settle the choice, I will say so, and calibration will show whether the model accepts our settings.
+
+**Assumptions:** none. **Questions:** none.
+
+Do you approve A, committing these five files and pushing them to `main` on GitHub, and B, sending one request to OpenAI to list the models your key can use?
+
+### Claude (actions)
+
+- Asked permission for: A, committing five named files and pushing to `main`; B, one `GET` request to the OpenAI model list
+- Commands run: draft files copied in -> identical; `python -m pytest -v` -> 368 passed; passing sample replay -> SHIP, exit 0; blocked sample replay -> NO SHIP, exit 1; skill checks -> all three passed; key search of the five files -> neither key found; model list script tested with fake replies and no network -> one request each time
+- Files created: none in the repo; `list_models.py` in the temporary folder outside the repo
+- Files changed: `assistant_client.py`, `run_eval.py`, `tests/test_run_eval.py`, `tests/test_assistant_client.py`
+- Files deleted: none
+
+---
+
+## Entry 25 - 2026-12-17 13:18
+
+### J'Mari (input)
+
+Approved, both A and B.

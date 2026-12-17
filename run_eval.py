@@ -103,7 +103,7 @@ def run_replay(path, use_judge):
         "base_url": rows[0].get("base_url", "not recorded") if rows else "not recorded",
         "recording": Path(path),
         "rows": rows,
-        "stopped": None,
+        "stopped": rows[-1].get("stopped") if rows else None,
         "counts": {"assistant": 0, "judge": 0},
         "judge_results": results,
         "judge_status": judge_status,

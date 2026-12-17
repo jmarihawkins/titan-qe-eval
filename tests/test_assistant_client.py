@@ -129,7 +129,8 @@ def test_time_up_partway_stops_and_keeps_what_was_saved(service, tmp_path):
     path, counts = tmp_path / "r.jsonl", {}
     responses, stopped = collect_responses(["One?", "Two?"], 3, path, counts)
     assert "403" in stopped
-    assert (counts, len(responses), len(load_rows(path))) == ({"assistant": 4}, 3, 3)
+    assert (counts, len(responses), len(load_rows(path))) == ({"assistant": 4}, 4, 4)
+    assert load_rows(path)[-1]["stopped"] == stopped
     replayed = responses_by_question(["One?", "Two?"], load_rows(path))
     assert [[row is not None for row in rows] for rows in replayed.values()] == [
         [True, True, False],

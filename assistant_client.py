@@ -141,17 +141,19 @@ def collect_responses(questions, runs, path, counts):
                     print(f"Q{number} run {run}/{runs}: ok")
                 except ServiceError as error:
                     print(f"Q{number} run {run}/{runs}: no response")
-                    if error.status in (401, 403):
-                        return responses, str(error)
                     row["error"] = str(error)
-                    if error.status == 400:
+                    if error.status in (401, 403):
+                        row["stopped"] = str(error)
+                    elif error.status == 400:
                         skipped.add(question)
                     else:
                         silent += 1
+                        if silent == MAX_SILENT_IN_A_ROW:
+                            row["stopped"] = f"{silent} questions in a row had no response. Last one: {error}"
                 save_row(file, mask_row(row))
                 responses.append(row)
-                if silent == MAX_SILENT_IN_A_ROW:
-                    return responses, f"{silent} questions in a row had no response. Last one: {row['error']}"
+                if "stopped" in row:
+                    return responses, row["stopped"]
     return responses, None
 
 

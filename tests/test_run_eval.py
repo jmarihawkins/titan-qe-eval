@@ -177,6 +177,28 @@ def test_time_up_partway_is_incomplete_and_reported(workspace, service):  # noqa
     assert "## INCOMPLETE" in report and "The run stopped early. HTTP 403" in report
 
 
+@pytest.mark.parametrize(
+    "statuses, reason",
+    [
+        ([403], "HTTP 403"),
+        ([401], "HTTP 401"),
+        ([503] * 9, "3 questions in a row had no response"),
+    ],
+)
+def test_replay_gives_the_same_reason_for_stopping(workspace, service, statuses, reason):  # noqa: F811
+    service.planned = live_replies()[:10] + [http_error(status) for status in statuses]
+    assert main(["--runs", "2", "--no-judge"]) == 2
+    live = stop_line(workspace)
+    assert reason in live
+    recording = next((workspace / "recordings").glob("*.jsonl"))
+    assert main(["--replay", str(recording), "--no-judge"]) == 2
+    assert stop_line(workspace) == live
+
+
+def stop_line(workspace):
+    return next(line for line in report_text(workspace).splitlines() if "The run stopped early." in line)
+
+
 def test_progress_shows_each_response_and_no_answer_text(service, capsys):  # noqa: F811
     service.planned = [*live_replies()[:6], http_error(400)]
     main(["--runs", "2", "--no-judge"])
