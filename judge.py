@@ -3,6 +3,7 @@ import hashlib
 import json
 import sys
 from pathlib import Path
+from urllib.parse import quote
 
 from assistant_client import (
     MAX_SILENT_IN_A_ROW,
@@ -19,6 +20,7 @@ from expected_answers import expected_answer, load_bank_data, load_json
 from grading import grade_response
 
 URL = "https://api.openai.com/v1/chat/completions"
+MODELS_URL = "https://api.openai.com/v1/models/"
 DEFAULT_MODEL = "gpt-4.1-2025-04-14"
 TIMEOUT_SECONDS = 30
 PROMPT_FILE = "judge_prompt.md"
@@ -42,6 +44,22 @@ def load_judge():
         "prompt": prompt,
         "fingerprint": hashlib.sha256(prompt.encode("utf-8")).hexdigest()[:12],
     }
+
+
+def check_model(judge, counts):
+    """Raise an error if the judge model can't be used, so a live run can stop before it starts."""
+    url = MODELS_URL + quote(judge["model"], safe="")
+    try:
+        send_request(url, required_key("OPENAI_API_KEY"), counts, "judge", timeout=TIMEOUT_SECONDS)
+    except ServiceError as error:
+        if error.status == 404:
+            problem = "does not exist, or this key cannot use it"
+        else:
+            problem = f"could not be checked ({f'HTTP {error.status}' if error.status else 'no reply'})"
+        raise ValueError(
+            f"The judge model {judge['model']} {problem}. Nothing was sent to the assistant. "
+            "Change JUDGE_MODEL, or use --no-judge."
+        ) from None
 
 
 def ask_judge(judge, check, question, answer, counts):

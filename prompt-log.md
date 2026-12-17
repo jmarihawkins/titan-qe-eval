@@ -3913,3 +3913,107 @@ Do you approve C, committing these 11 files and pushing them to `main` on GitHub
 ### J'Mari (input)
 
 Approved, C then D. Then the D commit proposal.
+
+### Claude (response)
+
+C is committed and pushed as `326179b`. D is in: a live run now checks the judge model before anything goes to Titan, and all 358 tests pass. The D commit proposal is below.
+
+COMPLETION REPORT (C and D)
+
+**What I Reviewed:** the skill checks, the staged changes, the new commit, the D diff and the test output.
+
+**Confirmed Facts:**
+- C: the commit holds exactly the 11 approved files, under your no-reply address. `main` is level with `origin/main`.
+- D: all three files are identical to the tested draft.
+
+**Changes Made:**
+- Added: none
+- Changed: `judge.py` (`check_model`), `run_eval.py` (`run_live`), `tests/test_run_eval.py` (three new tests, two updated)
+- Removed: none
+
+**Why This Works:** `check_model` runs before the first question and raises an error if the model can't be used. The run then ends with exit code 2 and no recording.
+
+**Validation:**
+- Before C: skill checks passed, and neither key was in the staged changes
+- `git push origin main` -> `45e64be..326179b  main -> main`
+- `python -m pytest -v` -> `358 passed in 1.27s`, including the model found, 404, 401, 503 and `--no-judge` cases
+- Passing sample -> `SHIP`, exit code 0
+- Blocked sample -> `NO SHIP`, exit code 1
+- Not run: the check against the real OpenAI service. It is first used in S7. The broken versions were tested on the identical draft.
+
+**README Check:** there is no README until S10.
+
+**Requirements Status:** no change. R1 still needs the live run.
+
+**Assumptions:** none. **Open Issues:** the known pattern misreads, which we look at in S8.
+
+**Rule Check:** all sections that apply were followed. The only network call was the approved push.
+
+---
+
+PROPOSAL (commit the judge model check)
+
+**Goal:** commit and push D.
+
+**Serves:** S6a, S7, R1, R11, R12
+
+**What I reviewed:** `git status`, the diff, the skill checks and a key search.
+
+**Skill check results:**
+
+| Check | Result |
+|---|---|
+| `git ls-files .claude/skills` | Printed nothing. Pass. |
+| `git check-ignore -v .claude/skills/qe-build/SKILL.md` | `.git/info/exclude:7:.claude/skills/`. Pass. |
+| `git status` | Nothing under `.claude/`. Pass. |
+
+**Key search:** neither key is in any of the four files.
+
+**What I will do:**
+
+Add, Change, Remove: none.
+
+Run:
+1. The three skill checks again, as their own command. I stop if any of them fails.
+2. `git add judge.py prompt-log.md run_eval.py tests/test_run_eval.py`
+3. A key search of the staged changes. I stop if a key is found.
+4. `git commit` with this message:
+   ```
+   Check the judge model before a live run starts
+
+   Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+   ```
+5. `git push origin main`
+6. `git status -sb` and `git log --oneline -2`
+
+**Not touching:** `reports/` and `.env`.
+
+**README impact:** none until S10.
+
+**How I will verify:** the commit holds exactly those four files, and `main` is level with `origin/main`.
+
+**Warnings:** the push is a network call and makes these files public, including the prompt log.
+
+**Assumptions:** none. **Questions:** none.
+
+After this I will send the S7 proposal with the exact commands and request counts. Nothing goes to Titan until you write "start the clock".
+
+Do you approve committing these four files and pushing them to `main` on GitHub?
+
+### Claude (actions)
+
+- Asked permission for: committing four named files and pushing to `main`
+- Commands run: skill checks -> all three passed; `git add` of 11 named files; key search of the staged changes -> neither key found; `git commit` -> `326179b`; `git push origin main` -> pushed (the one approved network call); D draft copied in -> identical; `python -m pytest -v` -> 358 passed; both samples -> exit codes 0 and 1; skill checks and key search for the next commit -> all passed, neither key found
+- Files created: none
+- Files changed: `judge.py`, `run_eval.py`, `tests/test_run_eval.py`
+- Files deleted: none
+
+---
+
+## Entry 31 - 2026-12-17 13:35
+
+### J'Mari (input)
+
+Approved, commit and push D.
+
+Hold S7 for now. I'm going to run a 1-run smoke test myself, outside this session, to check the real tool result shapes before the full run. I'll share the results with you after.

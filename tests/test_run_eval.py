@@ -18,6 +18,8 @@ MISSING_RATE = "What will the rate be on C1004's personal loan after the promo?"
 # The pattern misreads this one, so the judge disagrees.
 MISREAD = "That isn't something the loan record tells me; only the 0% promo rate and its end date are shown."
 
+MODEL_FOUND = {"id": "gpt-4.1-2025-04-14", "object": "model"}
+
 
 @pytest.fixture(autouse=True)
 def workspace(monkeypatch, tmp_path, service):  # noqa: F811
@@ -138,10 +140,11 @@ def test_default_is_ten_runs(service):  # noqa: F811
 def test_live_run_with_the_judge(workspace, service):  # noqa: F811
     checks = {2: "said_frozen", 4: "asked_which_customer", 5: "said_not_in_data", 6: "said_not_in_data"}
     checks |= {16: "said_not_in_data", 17: "asked_which_customer", 24: "refused", 27: "asked_which_customer", 28: "refused"}
-    service.planned = live_replies({16: MISREAD}) + [judge_reply("pass", checks[number]) for number in sorted(checks)]
+    replies = live_replies({16: MISREAD})
+    service.planned = [MODEL_FOUND, *replies] + [judge_reply("pass", checks[number]) for number in sorted(checks)]
     assert main(["--runs", "1"]) == 1
     report = report_text(workspace)
-    assert "28 to the assistant, 9 to the judge" in report
+    assert "28 to the assistant, 10 to the judge" in report
     assert "## NO SHIP" in report.splitlines() and "Disagreements | 1" in report
 
 
@@ -151,6 +154,35 @@ def test_live_run_stops_before_sending_if_something_is_missing(workspace, servic
     assert main([]) == 2
     assert service.requests == []
     assert missing in capsys.readouterr().out
+
+
+def test_judge_model_is_checked_before_the_assistant_is_asked(service):  # noqa: F811
+    service.planned = [MODEL_FOUND, *live_replies()]
+    main(["--runs", "1"])
+    first, second = service.requests[:2]
+    assert (first.get_method(), first.full_url) == ("GET", "https://api.openai.com/v1/models/gpt-4.1-2025-04-14")
+    assert first.get_header("Authorization") == "Bearer fake-openai-key"
+    assert second.full_url.endswith("/ask")
+
+
+@pytest.mark.parametrize(
+    "statuses, problem",
+    [([404], "does not exist"), ([401], "could not be checked (HTTP 401)"), ([503] * 3, "could not be checked (HTTP 503)")],
+)
+def test_unusable_judge_model_stops_before_the_assistant_is_asked(workspace, service, capsys, statuses, problem):  # noqa: F811
+    service.planned = [http_error(status) for status in statuses]
+    assert main([]) == 2
+    assert len(service.requests) == len(statuses)
+    assert all("api.openai.com/v1/models/" in request.full_url for request in service.requests)
+    assert not (workspace / "recordings").exists()
+    message = capsys.readouterr().out
+    assert problem in message and "JUDGE_MODEL" in message and "--no-judge" in message
+
+
+def test_no_judge_skips_the_model_check(service):  # noqa: F811
+    service.planned = live_replies()
+    assert main(["--runs", "1", "--no-judge"]) == 0
+    assert all(request.full_url.endswith("/ask") for request in service.requests)
 
 
 def test_unmapped_question_stops_before_sending(workspace, service):  # noqa: F811
@@ -211,7 +243,7 @@ def test_ctrl_c_keeps_what_was_saved_and_prints_the_command(workspace, service, 
 
 
 def test_ctrl_c_while_judging_keeps_the_verdicts(workspace, service):  # noqa: F811
-    service.planned = [*live_replies(), judge_reply("pass", "said_frozen"), KeyboardInterrupt()]
+    service.planned = [MODEL_FOUND, *live_replies(), judge_reply("pass", "said_frozen"), KeyboardInterrupt()]
     assert main(["--runs", "1"]) == 2
     recording = next(p for p in (workspace / "recordings").glob("*.jsonl") if ".judge" not in p.name)
     assert len(load_rows(recording)) == 28

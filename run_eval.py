@@ -21,7 +21,7 @@ from expected_answers import (
     match_questions,
 )
 from grading import grade_response
-from judge import calibration_score, judge_recording, load_judge, load_results, results_path
+from judge import calibration_score, check_model, judge_recording, load_judge, load_results, results_path
 from report import write_report
 from ship_rule import ship_decision, summarise_question
 
@@ -50,10 +50,10 @@ def run_live(path, entries, bank, runs, use_judge):
     """Ask every question, save the responses, then have the judge check the wording."""
     required_key("TITAN_API_KEY")
     judge = load_judge()
-    if use_judge:
-        required_key("OPENAI_API_KEY")
-
     counts = {"assistant": 0, "judge": 0}
+    if use_judge:
+        check_model(judge, counts)
+
     print(f"Asking {len(entries)} questions {runs} times. Saving to {path}.")
     rows, stopped = collect_responses([entry["question"] for entry in entries], runs, path, counts)
 
