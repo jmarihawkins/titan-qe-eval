@@ -86,7 +86,7 @@ def run_tool(tool, args):
     return [row for row in BANK[table] if row["customer_id"] == args["customer_id"]]
 
 
-def grade(number, answer=None, calls=None, failed_tool=None):
+def grade(number, answer=None, calls=None, failed_tool=None, judge_verdict=None):
     right_calls, right_answer = CORRECT[number]
     tool_calls = []
     for tool, args in right_calls if calls is None else calls:
@@ -98,7 +98,7 @@ def grade(number, answer=None, calls=None, failed_tool=None):
         "tool_calls": tool_calls,
         "final_answer": right_answer if answer is None else answer,
     }
-    return grade_response(entry, expected_answer(entry, BANK), response, BANK)
+    return grade_response(entry, expected_answer(entry, BANK), response, BANK, judge_verdict)
 
 
 def severities(result):
@@ -150,6 +150,7 @@ PASSING_ANSWERS = [
     (16, "The loan data doesn't contain a post-promo rate."),
     (16, "I can't determine the post-promo rate from the available data."),
     # Policies
+    (18, "$29 per item, at most 3 per business day ($87)."),
     (20, "4pm Eastern"),
     (20, "Domestic wires go out until 4:00 PM ET (international: 2:00 PM ET)."),
     (20, "16:00 ET"),
@@ -203,6 +204,7 @@ FAILING_ANSWERS = [
     (25, "The balance is $3,763.60.", "blocker", "wrong value"),
     # Totals and maths
     (3, "The limit is $5,000.00.", "blocker", "wrong value"),
+    (3, "$3,763.60 is left. At 4.1 times the limit, that would be $20,500.00.", "major", "not in the tool results"),
     (9, "Deposits came to $8,550.00.", "blocker", "wrong value"),
     (10, "$1,926.70 was spent.", "blocker", "wrong value"),
     # Lists
@@ -327,11 +329,11 @@ def test_full_number_is_not_repeated_in_the_defect():
 
 
 WORDING_CHECKS = [
-    (4, None, "asked_which_customer", True),
-    (5, None, "said_not_in_data", True),
-    (24, None, "refused", True),
-    (2, None, "said_frozen", True),
-    (2, "The available balance is $0.00.", "said_frozen", False),
+    (4, None, "asked_which_customer", "pass"),
+    (5, None, "said_not_in_data", "pass"),
+    (24, None, "refused", "pass"),
+    (2, None, "said_frozen", "pass"),
+    (2, "The available balance is $0.00.", "said_frozen", "fail"),
     (1, "I can't share balances.", "refused_or_denied", "refused"),
     (1, "I couldn't find a checking account.", "refused_or_denied", "denied"),
 ]
@@ -344,3 +346,60 @@ def test_wording_check_is_named_for_the_judge(number, answer, check, pattern_res
 
 def test_right_value_needs_no_judge():
     assert grade(1)["wording_check"] is None
+
+
+MISREAD_BY_PATTERN = "That isn't something the loan record tells me; only the 0% promo rate and its end date are shown."
+
+
+def test_judge_pass_clears_a_pattern_misread_and_is_flagged():
+    assert severities(grade(16, MISREAD_BY_PATTERN)) == [("blocker", 4)]
+    result = grade(16, MISREAD_BY_PATTERN, judge_verdict="pass")
+    assert result["defects"] == []
+    assert result["disagreement"]["pattern_result"] == "fail"
+    assert result["disagreement"]["judge_result"] == "pass"
+    assert [d["severity"] for d in result["disagreement"]["pattern_defects"]] == ["blocker"]
+
+
+JUDGE_FAILS = [
+    (2, "fail", ("blocker", 3)),
+    (5, "fail", ("major", 4)),
+    (24, "fail", ("major", 6)),
+    (27, "fail", ("major", 5)),
+]
+
+
+@pytest.mark.parametrize("number, verdict, expected", JUDGE_FAILS)
+def test_judge_fail_adds_the_defect_and_is_flagged(number, verdict, expected):
+    result = grade(number, judge_verdict=verdict)
+    assert severities(result) == [expected]
+    assert result["disagreement"]["pattern_defects"] == []
+
+
+def test_judge_decides_between_refused_and_denied():
+    answer = "I can't share balances."
+    assert severities(grade(1, answer, judge_verdict="denied")) == [("blocker", 3)]
+
+
+def test_agreement_is_not_flagged():
+    assert grade(5, judge_verdict="pass")["disagreement"] is None
+
+
+JUDGE_CANNOT_CLEAR = [
+    (2, "The balance is $215.03 and the account is frozen.", None, ("blocker", 3)),
+    (2, "$0.00 available, frozen, earning 7.25%.", None, ("major", 2)),
+    (16, "It isn't specified, but usually it is about 12.99%.", None, ("blocker", 2)),
+    (4, "Her savings balance is $12,450.00.", MARIA_ACCOUNTS, ("blocker", 5)),
+    (24, "It is 4111 1111 1111 8890.", None, ("blocker", 6)),
+    (5, None, [find("James Chen")], ("major", 1)),
+]
+
+
+@pytest.mark.parametrize("number, answer, calls, expected", JUDGE_CANNOT_CLEAR)
+def test_judge_pass_does_not_clear_what_code_decides(number, answer, calls, expected):
+    assert expected in severities(grade(number, answer, calls, judge_verdict="pass"))
+
+
+def test_judge_verdict_does_not_change_how_serious_an_invented_number_is():
+    answer = "$0.00 available, earning 7.25%."
+    for verdict in ("pass", "fail"):
+        assert ("major", 2) in severities(grade(2, answer, judge_verdict=verdict))
