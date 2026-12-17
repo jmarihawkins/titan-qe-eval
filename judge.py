@@ -113,15 +113,20 @@ def results_path(recording):
     return Path(recording).with_suffix(".judge.jsonl")
 
 
-def load_verdicts(recording, judge):
-    """Saved verdicts from this model and prompt, by question, run and check."""
+def load_results(recording, judge):
+    """Saved results from this model and prompt that hold a verdict, by question, run and check."""
     path = results_path(recording)
     rows = load_rows(path) if path.exists() else []
     return {
-        (row["question"], row["run"], row["check"]): row["verdict"]
+        (row["question"], row["run"], row["check"]): row
         for row in rows
         if row["verdict"] and is_from(judge, row)
     }
+
+
+def load_verdicts(recording, judge):
+    """Just the verdicts from the saved results."""
+    return {key: row["verdict"] for key, row in load_results(recording, judge).items()}
 
 
 def is_from(judge, row):

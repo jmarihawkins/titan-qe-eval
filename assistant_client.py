@@ -125,20 +125,22 @@ def collect_responses(questions, runs, path, counts):
     Returns the unmasked responses for grading, and why the run stopped early, if it did.
     """
     responses, skipped, silent = [], set(), 0
+    base_url = setting("TITAN_BASE_URL", DEFAULT_BASE_URL)
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     # Mode "x" refuses to open a file that exists, so a recording is never overwritten.
     with open(path, "x", encoding="utf-8", newline="\n") as file:
         for run in range(1, runs + 1):
-            for question in questions:
+            for number, question in enumerate(questions, start=1):
                 if question in skipped:
                     continue
-                row = {"run": run, "planned_runs": runs, "question": question}
+                row = {"run": run, "planned_runs": runs, "base_url": base_url, "question": question}
                 try:
                     reply = ask(question, counts)
                     row |= {"tool_calls": reply["tool_calls"], "final_answer": reply["final_answer"]}
                     silent = 0
+                    print(f"Q{number} run {run}/{runs}: ok")
                 except ServiceError as error:
-                    print(f"No response for: {question} {error}")
+                    print(f"Q{number} run {run}/{runs}: no response")
                     if error.status in (401, 403):
                         return responses, str(error)
                     row["error"] = str(error)

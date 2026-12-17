@@ -38,7 +38,7 @@ class FakeService:
         assert timeout
         self.requests.append(request)
         reply = self.planned.pop(0) if self.planned else GOOD
-        if isinstance(reply, Exception):
+        if isinstance(reply, BaseException):
             raise reply
         return io.BytesIO(reply if isinstance(reply, bytes) else json.dumps(reply).encode())
 
